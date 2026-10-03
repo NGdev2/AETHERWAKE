@@ -1,0 +1,5 @@
+capture/
+artifact.html
+*.log
+.DS_Store
+Thumbs.db
