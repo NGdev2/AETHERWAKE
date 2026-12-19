@@ -41,6 +41,8 @@ const ICONS = {
   guild: S(`${[0, 45, 90, 135, 180, 225, 270, 315].map((a, i) => `<path d="M24 24 L${i % 2 ? 26.5 : 27.5} 24 L24 ${i % 2 ? 12 : 3} L${i % 2 ? 21.5 : 20.5} 24Z" transform="rotate(${a} 24 24)" fill="currentColor" fill-opacity="${i % 2 ? .4 : .9}" stroke="none"/>`).join('')}<circle cx="24" cy="24" r="5" fill="#0a0e1c"/><circle cx="24" cy="24" r="5"/>`),
   check: S(`<path d="M10 25 L20 35 L40 12" stroke-width="4"/>`),
   infinity: S(`<path d="M24 24 C18 15 8 15 8 24 C8 33 18 33 24 24 C30 15 40 15 40 24 C40 33 30 33 24 24Z" stroke-width="3"/>`),
+  skinBliss: S(`<path d="M24 4 C14 4 10 12 10 20 C10 30 16 34 16 44 H32 C32 34 38 30 38 20 C38 12 34 4 24 4Z" fill="currentColor" fill-opacity=".18"/><path d="M18 20 C18 17 21 17 21 20 M27 20 C27 17 30 17 30 20 M20 28 C22 30 26 30 28 28 M16 44 L13 38 M32 44 L35 38"/>`),
+  skinDefault: S(`<path d="M24 4 C14 4 10 12 10 20 C10 30 16 34 16 44 H32 C32 34 38 30 38 20 C38 12 34 4 24 4Z" fill="currentColor" fill-opacity=".3"/><path d="M18 21 a2 2 0 1 0 3 0 M27 21 a2 2 0 1 0 3 0 M20 28 C22 30 26 30 28 28"/>`),
   tornado: S(`<path d="M6 8 H42 M10 16 H38 M14 24 H32 M17 32 H29 M20 40 H25"/><path d="M42 8 C40 12 36 14 38 16 M32 24 C30 28 26 30 29 32" />`),
   hourglass: S(`<path d="M12 4 H36 M12 44 H36 M15 4 C15 16 24 20 24 24 C24 28 15 32 15 44 M33 4 C33 16 24 20 24 24 C24 28 33 32 33 44"/><path d="M18 40 L24 34 L30 40Z" fill="currentColor"/>`),
   trowel: S(`<path d="M22 6 L26 6 L26 18 L24 20 L22 18Z" fill="currentColor" fill-opacity=".3"/><path d="M14 22 H34 L30 38 L24 44 L18 38Z" fill="currentColor" fill-opacity=".25"/><path d="M24 22 V40"/>`),
@@ -427,6 +429,7 @@ const UI = {
       <div class="invsec"><div class="sech">${ICONS.merge}</div><div class="grid g8">${goods}</div></div>
       ${lim ? `<div class="invsec"><div class="sech">${ICONS.infinity}</div><div class="grid g8">${lim}</div></div>` : ''}
       ${rel ? `<div class="invsec"><div class="sech">${ICONS.vault}</div><div class="grid g8">${rel}</div></div>` : ''}
+      ${save.skins.length > 1 ? `<div class="invsec"><div class="sech">${ICONS.skinDefault}</div><div class="grid g8">${['default', 'blissless'].map(k => save.skins.includes(k) ? `<button class="cell use ${save.skin === k ? 'worn' : ''}" type="button" data-skin="${k}" style="${save.skin === k ? 'outline:2px solid #ffe08a;outline-offset:-2px' : ''}"><div class="ic" style="color:${k === 'blissless' ? '#eef2ff' : '#ffc860'}">${ICONS[k === 'blissless' ? 'skinBliss' : 'skinDefault']}</div></button>` : `<div class="cell empty"><div class="ic">${ICONS.lock}</div></div>`).join('')}</div></div>` : ''}
       <div class="invrow">
         <div class="invsec"><div class="sech">${ICONS.draught}</div><div class="grid"><button class="cell use" type="button" id="useDr"><div class="ic">${ICONS.draught}</div><b>${save.draught}</b><kbd>Q</kbd></button></div></div>
         <div class="invsec"><div class="sech">${ICONS.stag}</div><div class="grid">${mounts}</div></div>
@@ -435,6 +438,7 @@ const UI = {
       <div class="invfoot"><span>${ICONS.coin}${save.gold}</span><span>${ICONS.renown}${save.renown}</span><span style="color:${RANKS[rankIdx()].c}">${ICONS.rank}</span></div>`;
     $('useDr').addEventListener('click', () => { useDraught(); this.renderInventory(); });
     this.el.invBody.querySelectorAll('[data-use]').forEach(b => b.addEventListener('click', () => { if (useItem(b.dataset.use)) this.renderInventory(); }));
+    this.el.invBody.querySelectorAll('[data-skin]').forEach(b => b.addEventListener('click', () => { wearSkin(b.dataset.skin); this.renderInventory(); }));
   },
   updateBuffs() {
     const on = Object.entries(BUFF).filter(([, v]) => v > 0);

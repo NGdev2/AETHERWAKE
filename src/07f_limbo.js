@@ -379,6 +379,8 @@ function escapeLimbo() {
   const W = LIMBO.way, L = save.limbo;
   W.open = false; W.taken = false; W.lily.visible = true; W.portal.removeFromParent(); W.portal = null;
   L.stuck = false; L.strain = 0; L.at = Date.now(); L.escaped = (L.escaped || 0) + 1;
+  const grewIt = !!L.regrown; L.regrown = false;
+  for (const k in ITEMS) if (ITEMS[k].limbo) save.inv[k] = 0;   // what the Limbo gave stays in the Limbo
   L.remnants = false; resetStorm(); if (L.lilyDead) restoreLily();
   UI.flash(1, 0.4, '#fff6e0'); AUDIO.portal();
   setTimeout(() => {
@@ -389,6 +391,8 @@ function escapeLimbo() {
     cam.target.set(player.pos.x, player.pos.y + 1.6, player.pos.z);
     UI.flash(0, 2.4); lastRegion = 'portal'; pendingRegion = ''; setTimeout(() => UI.region(REGIONS.portal), 900);
     if (L.escaped === 1) { save.renown += 5; setTimeout(() => { UI.seal('infinity'); UI.toast('renown', '+5'); AUDIO.rankUp(); }, 2200); }
+    // walked out on a lily you grew yourself: the Blissless remembers you
+    if (grewIt && !save.skins.includes('blissless')) { save.skins.push('blissless'); writeSave(); setTimeout(() => { UI.seal('skinBliss'); UI.toast('skinBliss', '✓'); AUDIO.relic(2); }, L.escaped === 1 ? 5200 : 2200); }
     writeSave();
   }, 500);
 }

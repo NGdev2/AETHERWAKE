@@ -41,7 +41,7 @@ const ENEMY_ICON = { shade: 'shade', thorn: 'thorn', moth: 'moth', sentinel: 'se
 const save = {
   gold: 40, renown: 0, up: { vit: 0, might: 0, end: 0, arc: 0 }, inv: Object.fromEntries(Object.keys(ITEMS).map(k => [k, 0])), draught: 2,
   mounts: {}, ws: [], chests: [], gifts: [], hints: [], contracts: [], offers: [], fog: null, day: 0.66, nextId: 1,
-  hoffers: {}, recipes: [], bliss: { hearts: [], pets: [], wisps: 0, visited: false }, limbo: { stuck: false, strain: 0, at: 0, time: 0, since: 0 }, ancient: { runes: [], dials: [0, 0, 0], open: false, entered: false, relics: [] },
+  hoffers: {}, recipes: [], bliss: { hearts: [], pets: [], wisps: 0, visited: false }, limbo: { stuck: false, strain: 0, at: 0, time: 0, since: 0 }, ancient: { runes: [], dials: [0, 0, 0], open: false, entered: false, relics: [] }, skins: ['default'], skin: 'default',
 };
 function loadSave() {
   try { const s = JSON.parse(localStorage.getItem('aetherwake.v2') || 'null'); if (s) Object.assign(save, s, { up: { ...save.up, ...s.up }, inv: { ...save.inv, ...s.inv } }); } catch (e) { }
@@ -61,10 +61,29 @@ const dmgMul = () => (1 + save.up.might * 0.18) * (BUFF.power > 0 ? 1.5 : 1);
 const boltMul = () => (1 + save.up.arc * 0.15 + save.up.might * 0.08) * (BUFF.power > 0 ? 1.5 : 1);
 
 function spawnPlayer() {
-  player.R = makeExplorer(); scene.add(player.R.root);
+  player.R = makeExplorer(save.skins.includes(save.skin) ? save.skin : 'default'); scene.add(player.R.root);
   const s = guild.door.clone().add(new V3(0, 0, 8));
   player.pos.set(s.x, getHeight(s.x, s.z), s.z); player.yaw = 0; cam.yaw = Math.PI;
   player.R.root.position.copy(player.pos);
+}
+// put on another look: the rig is rebuilt in place, wherever the explorer stands
+function wearSkin(key) {
+  if (!save.skins.includes(key) || (player.R && player.R.skin === key)) return false;
+  const old = player.R, parent = old.root.parent, held = old.staffInHand;
+  const R = makeExplorer(key);
+  R.root.position.copy(old.root.position); R.root.quaternion.copy(old.root.quaternion);
+  if (parent) { parent.remove(old.root); parent.add(R.root); }
+  player.R = R; holdStaff(R, held); resetPose();
+  if (typeof ANC !== 'undefined' && ANC.fins) { ANC.fins.removeFromParent(); ANC.fins = null; }
+  save.skin = key; writeSave();
+  sparks.burst(player.pos.clone().add(new V3(0, 1.2, 0)), 60, key === 'blissless' ? new THREE.Color(2.6, 2.6, 2.8) : new THREE.Color(2.4, 1.8, 0.8), 3, 0.4, 1.2, -1);
+  AUDIO.bloom();
+  return true;
+}
+// the Blissless look sheds a few pale motes as you go
+function updateSkinFx(dt) {
+  const R = player.R; if (!R || !R.motes || player.dead) return;
+  if (Math.random() < dt * (player.gliding ? 26 : 9)) sparks.spawn(player.pos.x + rr(-0.35, 0.35), player.pos.y + rr(0.3, 1.8), player.pos.z + rr(-0.35, 0.35), rr(-0.3, 0.3), rr(-0.4, 0.6), rr(-0.3, 0.3), new THREE.Color(1.9, 1.9, 2.1), rr(0.1, 0.18), rr(1, 2), -0.3);
 }
 function respawnPlayer() {
   if (player.mount) dismount(true);
