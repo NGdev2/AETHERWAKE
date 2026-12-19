@@ -207,9 +207,8 @@ function buildLimboScenery() {
     const a = i / 9 * TAU + r(0, 0.5), d = r(40, 118), x = Math.cos(a) * d, z = Math.sin(a) * d, y = limboHeightAt(x, z);
     { const px = x - Math.cos(a) * 4.2, pz = z - Math.sin(a) * 4.2; LIMBO.ruins.push(new V3(px, limboHeightAt(px, pz), pz)); }
     const F = new Frame(B, x, y - r(1, 3), z, r(0, TAU));
-    F.put(new THREE.TorusGeometry(5.4, 0.7, 8, 24, r(1.6, 3.4)), black, 0, 0, 0, { rx: r(-0.3, 0.3) });
+    surfCollider(F.put(new THREE.TorusGeometry(5.4, 0.7, 8, 24, r(1.6, 3.4)), black, 0, 0, 0, { rx: r(-0.3, 0.3) }));
     for (let k = 0; k < 5; k++) F.cone(0.3, 1.6, 5, Math.cos(k * 0.6) * 6.2, Math.sin(k * 0.6) * 6.2, 0, red, { rz: k * 0.6 - Math.PI / 2 });
-    addCollider({ x, z, r: 2.5, top: y + 3 });
   }
   // a stone circle at the centre where the lost arrive
   for (let k = 0; k < 9; k++) { const a = k / 9 * TAU, x = Math.cos(a) * 15, z = Math.sin(a) * 15, h = r(2.5, 5), F = new Frame(B, x, limboHeightAt(x, z) - 0.3, z, -a); F.box(1.3, h, 0.9, 0, h / 2, 0, black, { rz: r(-0.2, 0.2), solid: true }); addCollider({ x, z, r: 0.85, tall: true }); }

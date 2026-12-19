@@ -106,9 +106,8 @@ function buildAncientOverworld() {
   const rock = col(0x6e665a), moss = col(0x4a6a2a);
   const rp = (() => { const c = new THREE.Color(); return (x, y, z) => c.copy(rock).multiplyScalar(0.75 + 0.35 * (noise(x * 0.5, y * 0.5 + z * 0.3) * 0.5 + 0.5)).lerp(moss, clamp((y - dp.y - 3) * 0.3) * 0.7); })();
   const hill = new THREE.SphereGeometry(6, 14, 10); hill.scale(1.5, 0.9, 1.1); displace(hill, 0.2, 0.3, 7);
-  F.put(hill, rock, 0, 1.5, -3.5, { paint: rp });
+  surfCollider(F.put(hill, rock, 0, 1.5, -3.5, { paint: rp }), null, { tall: true });
   F.box(5.2, 5.4, 1.4, 0, 2.7, 0.2, rock, { paint: rp });                     // the lintel and frame, worn to look like rock
-  addCollider({ x: F.world(0, 0, -3.5).x, z: F.world(0, 0, -3.5).z, r: 6.5, top: dp.y + 6, tall: true });
   for (const sx of [-1, 1]) { const w = F.world(sx * 2.2, 0, 0.6); addCollider({ x: w.x, z: w.z, r: 0.8, tall: true }); }
   B.build(true);
   // the slab that sinks

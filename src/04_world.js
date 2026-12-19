@@ -35,19 +35,21 @@ class Frame {
   box(w, h, d, x, y, z, color, o = {}) {
     const g = this.put(new THREE.BoxGeometry(w, h, d), color, x, y, z, o);
     if (o.solid && !o.rx && !o.rz) { const c = this.world(x, y, z); addCollider({ x: c.x, z: c.z, hw: w / 2 * this.s, hd: d / 2 * this.s, rot: this.rot + (o.ry || 0), top: c.y + h / 2 * this.s, bottom: c.y - h / 2 * this.s, tall: h > 2.5 }); }
+    else if (o.solid) surfCollider(g, null, { tall: h > 2.5 });   // tilted: follow its real slope
     return g;
   }
   cyl(rt, rb, h, seg, x, y, z, color, o = {}) {
     const g = this.put(new THREE.CylinderGeometry(rt, rb, h, seg), color, x, y, z, o);
-    if (o.solid && !o.rx && !o.rz) { const c = this.world(x, y, z); addCollider({ x: c.x, z: c.z, r: Math.max(rt, rb) * this.s, top: c.y + h / 2 * this.s, bottom: c.y - h / 2 * this.s, tall: h > 2.5 }); }
+    if (o.solid && !o.rx && !o.rz && rt >= rb * 0.9) { const c = this.world(x, y, z); addCollider({ x: c.x, z: c.z, r: Math.max(rt, rb) * this.s, top: c.y + h / 2 * this.s, bottom: c.y - h / 2 * this.s, tall: h > 2.5 }); }
+    else if (o.solid) surfCollider(g, null, { tall: h > 2.5 });   // tapered or tilted: follow its real shape
     return g;
   }
   cone(r, h, seg, x, y, z, color, o = {}) {
     const g = this.put(new THREE.ConeGeometry(r, h, seg), color, x, y, z, o);
-    if (o.solid) { const c = this.world(x, y, z); addCollider({ x: c.x, z: c.z, r: r * 0.75 * this.s, bottom: c.y - h / 2 * this.s, top: c.y + h * 0.1 * this.s, tall: true }); }
+    if (o.solid) surfCollider(g, null, { tall: true });
     return g;
   }
-  sphere(r, x, y, z, color, o = {}) { return this.put(new THREE.IcosahedronGeometry(r, o.detail ?? 1), color, x, y, z, o); }
+  sphere(r, x, y, z, color, o = {}) { const g = this.put(new THREE.IcosahedronGeometry(r, o.detail ?? 1), color, x, y, z, o); if (o.solid) surfCollider(g); return g; }
   // a proper roof: two thick slabs with overhang and an underside, plus gable infill. Ridge runs along local X (or Z with ry=π/2)
   roof(w, d, h, x, y, z, color, o = {}) {
     const oh = o.overhang ?? 0.5, th = o.thick ?? 0.28, ry = o.ry || 0;
@@ -310,8 +312,7 @@ function buildLumenTree() {
       const d = 6 + i * 7, p = new V3(bx + Math.cos(a + i * 0.08) * d, 0, bz + Math.sin(a + i * 0.08) * d);
       p.y = getHeight(p.x, p.z) - i * 0.6 + (i === 1 ? 3 : 0);
       const g = tube(prev, p, lerp(3.6, 0.8, (i - 1) / 4), lerp(3.6, 0.8, i / 4), 7); bp(g); B.matte.push(g);
-      const mid = prev.clone().lerp(p, 0.5);
-      addCollider({ x: mid.x, z: mid.z, r: lerp(3.0, 0.9, i / 4), top: mid.y + lerp(2.6, 0.6, i / 4) });
+      surfCollider(g);
       prev = p;
     }
   }
@@ -346,7 +347,7 @@ function buildLumenTree() {
 function column(F, x, z, h, broken, r, stone) {
   F.cyl(r * 1.3, r * 1.4, 0.8, 8, x, 0.4, z, stone, { paint: stonePaint(stone), solid: true });
   F.put(new THREE.CylinderGeometry(r, r * 1.08, h, 12, 3), stone, x, h / 2 + 0.8, z, { paint: stonePaint(stone) });
-  const w = F.world(x, 0, z); addCollider({ x: w.x, z: w.z, r: r * 1.1, top: w.y + h + 0.8 + (broken ? 0 : 1.5), tall: true });
+  const w = F.world(x, 0, z); addCollider({ x: w.x, z: w.z, r: r * 1.1, top: w.y + h + 0.8 + (broken ? 0 : 0.7), tall: true });
   if (!broken) F.box(r * 2.8, 0.7, r * 2.8, x, h + 1.15, z, stone, { paint: stonePaint(stone), solid: true });
 }
 function buildRuins() {
@@ -360,8 +361,7 @@ function buildRuins() {
     for (let i = 0; i < 5; i++) for (const sz of [-6, 6]) { const broken = R() < 0.5; column(F, -8 + i * 4, sz, broken ? r(2, 7) : 10, broken, 1, stone); }
     for (let i = 0; i < 4; i++) {
       const fx = r(-12, 12), fz = r(-10, 10), ry = r(0, 3);
-      F.cyl(1, 1, 2.2, 12, fx, 1, fz, stone, { rz: Math.PI / 2, ry, paint: stonePaint(stone) });
-      const w = F.world(fx, 0, fz); addCollider({ x: w.x, z: w.z, r: 1.2, top: w.y + 2 });
+      F.cyl(1, 1, 2.2, 12, fx, 1, fz, stone, { rz: Math.PI / 2, ry, paint: stonePaint(stone), solid: true });  // a fallen drum: its round side is the collider
     }
     F.box(1.6, 12, 1.6, -3, 6, -9, stone, { solid: true }); F.box(1.6, 12, 1.6, 3, 6, -9, stone, { solid: true });
     F.box(8.4, 1.6, 2, 0, 12.6, -9, stone, { paint: stonePaint(stone), solid: true });
@@ -376,13 +376,12 @@ function buildRuins() {
     const blade = new THREE.BoxGeometry(7, 80, 1.4, 1, 8, 1); const bp = blade.attributes.position;
     for (let i = 0; i < bp.count; i++) { const yy = bp.getY(i) + 40; const t = yy / 80; bp.setX(i, bp.getX(i) * (1 - t * 0.35) * (t > 0.96 ? 0.2 : 1)); bp.setZ(i, bp.getZ(i) * (Math.abs(bp.getX(i)) > 2.5 ? 0.3 : 1)); }
     blade.computeVertexNormals();
-    F.put(blade, col(0xb8c0cc), 0, 40, 0, { metal: true });
+    surfCollider(F.put(blade, col(0xb8c0cc), 0, 40, 0, { metal: true }), null, { tall: true });   // a thin wall of steel, exactly
     F.put(new THREE.BoxGeometry(0.5, 70, 0.3), col(0x8ae8ff), 0, 42, 0.75, { glow: 1.4 });
-    F.put(new THREE.BoxGeometry(28, 3.2, 3.2), C.gold, 0, 81.5, 0, { metal: true });
+    surfCollider(F.put(new THREE.BoxGeometry(28, 3.2, 3.2), C.gold, 0, 81.5, 0, { metal: true }), null, { tall: true });
     F.put(new THREE.CylinderGeometry(1.4, 1.4, 14, 10), col(0x3a2418), 0, 90, 0);
     F.put(new THREE.IcosahedronGeometry(3, 1), col(0x8ae8ff), 0, 98.5, 0, { glow: 2.2 });
     for (const sx of [-14, 14]) F.put(new THREE.IcosahedronGeometry(1.6, 0), C.gold, sx, 81.5, 0, { metal: true });
-    for (let k = 0; k < 8; k++) { const w = F.world(0, 18 + k * 8, 0); addCollider({ x: w.x, z: w.z, r: lerp(3.6, 2.6, k / 8), bottom: w.y - 5, top: w.y + 4, tall: true }); }
   }
   // the Sea Arch — walk across its crest
   {
@@ -481,7 +480,7 @@ function buildIslands() {
       const a = rnd(0, TAU), d = rnd(3, r * 0.7); const g = trees[k % 3].clone(); g.scale(1.2, 1.2, 1.2); g.translate(Math.cos(a) * d, 0.5, Math.sin(a) * d); g.applyMatrix4(F.m); B.matte.push(g);
       const w = F.world(Math.cos(a) * d, 0, Math.sin(a) * d); addCollider({ x: w.x, z: w.z, r: 0.7, bottom: y - 1, tall: true });
     }
-    for (let k = 0; k < 4; k++) { const a = rnd(0, TAU), d = rnd(r * 0.4, r * 0.85); const g = makeRock(0, 4000 + k + isl.id * 10); g.scale(1.6, 1.6, 1.6); g.translate(Math.cos(a) * d, 0.3, Math.sin(a) * d); g.applyMatrix4(F.m); B.matte.push(g); const w = F.world(Math.cos(a) * d, 0, Math.sin(a) * d); addCollider({ x: w.x, z: w.z, r: 1.3, top: y + 1.9, bottom: y - 1 }); }
+    for (let k = 0; k < 4; k++) { const a = rnd(0, TAU), d = rnd(r * 0.4, r * 0.85); const g = makeRock(0, 4000 + k + isl.id * 10); g.scale(1.6, 1.6, 1.6); g.translate(Math.cos(a) * d, 0.3, Math.sin(a) * d); g.applyMatrix4(F.m); B.matte.push(g); surfCollider(g); }
     addCollider({ x, z, r: r * 0.98, top: y + 0.6, bottom: y - r * 2.2, tall: true });
     SITES.chests.push({ id: 'i' + isl.id, pos: F.world(r * 0.3, 0.6, -r * 0.2), rot: rnd(0, TAU), island: true });
     const fa = rnd(0, TAU), fl = 70;
