@@ -235,19 +235,77 @@ function addCollider(c) {
     }
   return c;
 }
+// ---------- surface colliders ----------
+// A collider that follows the real top of a mesh (a rock's dome, a crystal's spikes, a sloping root),
+// instead of a flat disc at its highest point. The top surface is rasterised into a small heightmap
+// the first time anything asks for it, from the mesh's own triangles in world space.
+const _sv = new V3(), _sb = new THREE.Box3();
+function surfCollider(geo, m = null, o = {}) {
+  if (!geo.boundingBox) geo.computeBoundingBox();
+  _sb.copy(geo.boundingBox); if (m) _sb.applyMatrix4(m);
+  const x = (_sb.min.x + _sb.max.x) / 2, z = (_sb.min.z + _sb.max.z) / 2;
+  const r = Math.hypot(_sb.max.x - _sb.min.x, _sb.max.z - _sb.min.z) / 2;
+  return addCollider({ x, z, r, surf: { geo, m, hf: null }, peakY: _sb.max.y, bottom: o.bottom ?? _sb.min.y, tall: o.tall, bounce: o.bounce });
+}
+function buildSurf(c) {
+  const S = c.surf, cell = clamp(c.r / 14, 0.12, 0.35), n = Math.ceil(c.r * 2 / cell) + 1;
+  const hf = new Float32Array(n * n).fill(-Infinity), x0 = c.x - c.r, z0 = c.z - c.r;
+  const P = S.geo.attributes.position, idx = S.geo.index, tri = idx ? idx.count : P.count;
+  const vx = [0, 0, 0], vy = [0, 0, 0], vz = [0, 0, 0];
+  for (let t = 0; t < tri; t += 3) {
+    for (let k = 0; k < 3; k++) { _sv.fromBufferAttribute(P, idx ? idx.getX(t + k) : t + k); if (S.m) _sv.applyMatrix4(S.m); vx[k] = _sv.x; vy[k] = _sv.y; vz[k] = _sv.z; }
+    const den = (vz[1] - vz[2]) * (vx[0] - vx[2]) + (vx[2] - vx[1]) * (vz[0] - vz[2]); if (Math.abs(den) < 1e-9) continue;
+    const i0 = Math.max(0, Math.ceil((Math.min(vx[0], vx[1], vx[2]) - x0) / cell)), i1 = Math.min(n - 1, Math.floor((Math.max(vx[0], vx[1], vx[2]) - x0) / cell));
+    const j0 = Math.max(0, Math.ceil((Math.min(vz[0], vz[1], vz[2]) - z0) / cell)), j1 = Math.min(n - 1, Math.floor((Math.max(vz[0], vz[1], vz[2]) - z0) / cell));
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+      const px = x0 + i * cell, pz = z0 + j * cell;
+      const a = ((vz[1] - vz[2]) * (px - vx[2]) + (vx[2] - vx[1]) * (pz - vz[2])) / den, b = ((vz[2] - vz[0]) * (px - vx[2]) + (vx[0] - vx[2]) * (pz - vz[2])) / den, g = 1 - a - b;
+      if (a < -1e-4 || b < -1e-4 || g < -1e-4) continue;
+      const y = a * vy[0] + b * vy[1] + g * vy[2]; if (y > hf[j * n + i]) hf[j * n + i] = y;
+    }
+  }
+  S.hf = hf; S.n = n; S.cell = cell; S.x0 = x0; S.z0 = z0;
+}
+function surfTop(c, x, z) {
+  const S = c.surf; if (!S.hf) buildSurf(c);
+  const fx = (x - S.x0) / S.cell, fz = (z - S.z0) / S.cell, i = Math.floor(fx), j = Math.floor(fz);
+  if (i < 0 || j < 0 || i >= S.n - 1 || j >= S.n - 1) return -Infinity;
+  // only where all four samples round the point lie under the mesh: never a ledge of air past its edge
+  const n = S.n, a = S.hf[j * n + i], b = S.hf[j * n + i + 1], c2 = S.hf[(j + 1) * n + i], d = S.hf[(j + 1) * n + i + 1];
+  if (a === -Infinity || b === -Infinity || c2 === -Infinity || d === -Infinity) return -Infinity;
+  const u = fx - i, v = fz - j;
+  return (a * (1 - u) + b * u) * (1 - v) + (c2 * (1 - u) + d * u) * v;
+}
+// Settle a placed object into the ground: if its whole base hangs above the terrain (a tilted rock on a
+// steep slope), lower it until the base sits in the ground. `heightAt` is the world's own heightfield.
+function settleMatrix(geo, m, heightAt = getHeight) {
+  if (!geo.userData.base) {
+    if (!geo.boundingBox) geo.computeBoundingBox();
+    const bb = geo.boundingBox, P = geo.attributes.position, lim = bb.min.y + Math.max(0.12, (bb.max.y - bb.min.y) * 0.06), arr = [];
+    for (let i = 0; i < P.count; i++) if (P.getY(i) <= lim) arr.push(P.getX(i), P.getY(i), P.getZ(i));
+    geo.userData.base = arr;
+  }
+  const b = geo.userData.base; let lo = Infinity, hi = -Infinity;
+  for (let i = 0; i < b.length; i += 3) { _sv.set(b[i], b[i + 1], b[i + 2]).applyMatrix4(m); const g = _sv.y - heightAt(_sv.x, _sv.z); if (g < lo) lo = g; if (g > hi) hi = g; }
+  if (lo > 0.05) { const e = m.elements; e[13] -= Math.min(hi, lo + (hi - lo) * 0.7) + 0.05; }
+  return m;
+}
 function collidersNear(x, z) { return COLL.get(Math.floor(x / COLL_CELL) * 10007 + Math.floor(z / COLL_CELL)) || []; }
 function localOf(c, x, z) { const cs = Math.cos(c.rot || 0), sn = Math.sin(c.rot || 0); const dx = x - c.x, dz = z - c.z; return [dx * cs - dz * sn, dx * sn + dz * cs]; }
 function topAt(c, x, z) {
+  if (c.surf) return surfTop(c, x, z);
   if (c.peak !== undefined) { const [, lz] = localOf(c, x, z); return c.peak - (c.peak - c.base) * clamp(Math.abs(lz) / c.hd); }
   return c.top;
 }
 function insideFoot(c, x, z, pad = 0) {
+  if (c.surf) return Math.hypot(x - c.x, z - c.z) < c.r + pad && surfTop(c, x, z) > -Infinity;
   if (c.r !== undefined) return Math.hypot(x - c.x, z - c.z) < c.r + pad;
   const [lx, lz] = localOf(c, x, z); return Math.abs(lx) < c.hw + pad && Math.abs(lz) < c.hd + pad;
 }
 function resolveCollisions(pos, radius, y, height = 1.7) {
   const list = collidersNear(pos.x, pos.z);
   for (const c of list) {
+    if (c.surf) { resolveSurf(c, pos, radius, y, height); continue; }
     const top = topAt(c, pos.x, pos.z);
     if (top !== undefined && y >= top - STEP_UP) continue;
     const bottom = c.peak !== undefined ? c.base : c.bottom;
@@ -266,6 +324,18 @@ function resolveCollisions(pos, radius, y, height = 1.7) {
       }
     }
   }
+}
+// push out along the way from the middle until the body (centre and four points round it) no longer
+// stands against a wall of the surface higher than a step
+function resolveSurf(c, pos, radius, y, height) {
+  if (Math.hypot(pos.x - c.x, pos.z - c.z) > c.r + radius || y > c.peakY - STEP_UP + 0.01) return;
+  if (c.bottom !== undefined && y + height < c.bottom) return;
+  const blocked = (x, z) => { const lim = y + STEP_UP; const R = radius * 0.8; return surfTop(c, x, z) > lim || surfTop(c, x + R, z) > lim || surfTop(c, x - R, z) > lim || surfTop(c, x, z + R) > lim || surfTop(c, x, z - R) > lim; };
+  if (!blocked(pos.x, pos.z)) return;
+  let dx = pos.x - c.x, dz = pos.z - c.z, d = Math.hypot(dx, dz);
+  if (d < 1e-4) { dx = 1; dz = 0; d = 1; }
+  dx /= d; dz /= d;
+  for (let s = 0.05; s <= c.r * 2 + radius; s += 0.05) { const x = pos.x + dx * s, z = pos.z + dz * s; if (!blocked(x, z)) { pos.x = x; pos.z = z; return; } }
 }
 const GROUND = { c: null };
 function groundAt(x, z, y = 1e9) {
@@ -335,16 +405,16 @@ function scatterNature(progress) {
     const ck = ci * NCH + cj; (buckets[key][ck] ||= []);
     q.setFromEuler(_e.set(rr(-tilt, tilt), rand() * TAU, rr(-tilt, tilt)));
     m.compose(p.set(x, y, z), q, s.set(scale, scale, scale));
+    if (type !== 'coral') settleMatrix(((variant === 1 && T.alt) ? T.alt : T.geos)[0], m);
     const entry = { m: m.clone(), coll: null };
     buckets[key][ck].push(entry);
     if (T.col > 0) entry.coll = addCollider({ x, z, r: T.col * scale, tall: true });
-    else if (type.includes('rock') && scale > 0.9) entry.coll = addCollider({ x, z, r: scale * 0.85, top: y + scale * 1.0 });
-    else if (type.includes('crystal') && scale > 0.9) entry.coll = addCollider({ x, z, r: scale * 0.6, top: y + scale * 2.4 });
+    else if ((type.includes('rock') || type.includes('crystal')) && scale > 0.7) entry.coll = surfCollider(((variant === 1 && T.alt) ? T.alt : T.geos)[0], entry.m);
     else if (type === 'mushroom') {
       const meta = ((variant === 1 && T.alt) ? T.alt : T.geos)[0].userData.meta;
       const cp = new V3(meta.capX, meta.capTop, meta.capZ).applyMatrix4(entry.m);
       addCollider({ x, z, r: 0.8 * scale, tall: true, top: cp.y - 1.2 });
-      entry.coll = addCollider({ x: cp.x, z: cp.z, r: meta.capR * scale * 0.95, top: cp.y, bottom: y + (meta.capBottom - 0.4) * scale, bounce: 1 });
+      entry.coll = surfCollider(((variant === 1 && T.alt) ? T.alt : T.geos)[0], entry.m, { bottom: y + (meta.capBottom - 0.4) * scale, bounce: 1 });
       TRAMPOLINES.push(entry.coll);
     }
   };

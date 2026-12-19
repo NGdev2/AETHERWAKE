@@ -444,7 +444,7 @@ function buildWitheredHeart() {
       const d = 4 + i * 6, p = new V3(bx + Math.cos(a + i * 0.1) * d, 0, bz + Math.sin(a + i * 0.1) * d);
       p.y = blissHeightAt(p.x, p.z) - i * 0.5 + (i === 1 ? 2 : 0);
       const g = tube(prev, p, lerp(2.6, 0.7, (i - 1) / 3), lerp(2.6, 0.7, i / 3), 7); bp(g); B.matte.push(g);
-      const mid = prev.clone().lerp(p, 0.5); addCollider({ x: mid.x, z: mid.z, r: lerp(2.2, 0.8, i / 3), top: mid.y + lerp(2, 0.5, i / 3) });
+      surfCollider(g);
       prev = p;
     }
   }
@@ -495,17 +495,15 @@ function buildRibs() {
       addCollider({ x: w.x, z: w.z, r: 1.3, top: w.y + 1.0, bottom: w.y - 1.6, tall: true });
     }
     const vb = new Frame(B, cx, gy, cz, ang);
-    vb.put(new THREE.IcosahedronGeometry(2.0, 1), bone, 0, 0.4, 0, { paint: bpaint });
-    addCollider({ x: cx, z: cz, r: 1.9, top: gy + 2.2 });
+    surfCollider(vb.put(new THREE.IcosahedronGeometry(2.0, 1), bone, 0, 0.4, 0, { paint: bpaint }));
   }
   // skull
   const sx = BRIBS.x + dir.x * (len / 2 + 14), sz = BRIBS.y + dir.z * (len / 2 + 14), sy = blissHeightAt(sx, sz);
   const F = new Frame(B, sx, sy, sz, ang);
   const skull = new THREE.SphereGeometry(9, 18, 12); skull.scale(1, 0.55, 1.6); displace(skull, 0.08, 0.2, 3);
-  F.put(skull, bone, 0, 2.5, 0, { paint: bpaint });
+  surfCollider(F.put(skull, bone, 0, 2.5, 0, { paint: bpaint }), null, { tall: true });
   const jaw = new THREE.BoxGeometry(10, 1.6, 20); F.put(jaw, bone, 0, -0.2, 3, { paint: bpaint, rx: 0.12 });
   for (const ex of [-4.5, 4.5]) F.put(new THREE.SphereGeometry(1.8, 10, 8), col(0x34323a), ex, 4.2, 9.5);
-  addCollider({ x: sx, z: sz, r: 9, top: sy + 7.4 });
   toBliss(B.build(true));
   BLISS.clear.push({ x: BRIBS.x, z: BRIBS.y, r: 52 }, { x: sx, z: sz, r: 16 });
   BLISS.ribsDir = dir;
@@ -598,7 +596,7 @@ function scatterBliss() {
   };
   const L = Object.fromEntries(Object.keys(T).map(k => [k, []]));
   const pv = new V3(), sv = new V3(), q = new THREE.Quaternion(), n = new V3();
-  const put = (key, x, y, z, s, tilt) => { q.setFromEuler(_e.set((rnd() - 0.5) * 2 * tilt, rnd() * TAU, (rnd() - 0.5) * 2 * tilt)); const m = new THREE.Matrix4().compose(pv.set(x, y, z), q, sv.set(s, s, s)); L[key].push(m); return m; };
+  const put = (key, x, y, z, s, tilt) => { q.setFromEuler(_e.set((rnd() - 0.5) * 2 * tilt, rnd() * TAU, (rnd() - 0.5) * 2 * tilt)); const m = settleMatrix(T[key], new THREE.Matrix4().compose(pv.set(x, y, z), q, sv.set(s, s, s)), blissHeightAt); L[key].push(m); return m; };
   const tramps = [];
   const clear = (x, z) => BLISS.clear.some(c => (x - c.x) ** 2 + (z - c.z) ** 2 < c.r * c.r);
   for (let gz = -BHALF + 30; gz < BHALF - 30; gz += 8) for (let gx = -BHALF + 30; gx < BHALF - 30; gx += 8) {
@@ -613,8 +611,8 @@ function scatterBliss() {
       if (u < 0.05 + grove * 0.08) { const key = rnd() < 0.5 ? 'mush0' : 'mush1'; const s = 0.8 + rnd() * 0.6; tramps.push({ key, m: put(key, x, h, z, s, 0.05), x, z, y: h, s }); continue; }
     }
     const u2 = rnd();
-    if (u2 < (flat ? 0.035 : 0.13)) { const s = (0.6 + rnd() * 2) * (flat ? 1 : 1.5); put('rock', x, h - 0.3, z, s, 0.4); if (s > 0.9) addCollider({ x, z, r: s * 0.85, top: h - 0.3 + s }); }
-    else if (u2 < 0.048 && h > 6) { const s = 0.7 + rnd() * 0.8; put('crystal', x, h - 0.2, z, s, 0.3); if (s > 0.9) addCollider({ x, z, r: s * 0.6, top: h - 0.2 + s * 2.4 }); }
+    if (u2 < (flat ? 0.035 : 0.13)) { const s = (0.6 + rnd() * 2) * (flat ? 1 : 1.5); const m = put('rock', x, h - 0.3, z, s, 0.4); if (s > 0.7) surfCollider(T.rock, m); }
+    else if (u2 < 0.048 && h > 6) { const s = 0.7 + rnd() * 0.8; const m = put('crystal', x, h - 0.2, z, s, 0.3); if (s > 0.7) surfCollider(T.crystal, m); }
   }
   // a few bone-mushrooms right by the arrival portal, so bouncing is found at once
   for (const [dx, dz] of [[-16, -6], [-22, 4], [17, -8]]) { const x = BSPAWN.x + dx, z = BSPAWN.y + dz, h = blissHeightAt(x, z); tramps.push({ key: 'mush0', m: put('mush0', x, h, z, 1.1, 0.02), x, z, y: h, s: 1.1 }); }
@@ -630,7 +628,7 @@ function scatterBliss() {
     const meta = T[tp.key].userData.meta, im = meshes[tp.key];
     const cp = new V3(meta.capX, meta.capTop, meta.capZ).applyMatrix4(tp.m);
     addCollider({ x: tp.x, z: tp.z, r: 0.8 * tp.s, tall: true, top: cp.y - 1.2 });
-    const c = addCollider({ x: cp.x, z: cp.z, r: meta.capR * tp.s * 0.95, top: cp.y, bottom: tp.y + (meta.capBottom - 0.4) * tp.s, bounce: 1 });
+    const c = surfCollider(T[tp.key], tp.m, { bottom: tp.y + (meta.capBottom - 0.4) * tp.s, bounce: 1 });
     c.inst = { hi: im, lo: im, i: L[tp.key].indexOf(tp.m), m: tp.m };
   }
   // ghost-lilies: the only herb that grows here
