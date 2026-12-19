@@ -32,9 +32,9 @@ Nothing is downloaded or installed. Every model, texture, shader, sound and note
 | ![The explorer](docs/screenshots/explorer.jpg) | ![Running through Emberwood](docs/screenshots/emberwood.jpg) |
 | ![Riding the Lumehorn stag](docs/screenshots/stag.jpg) | ![Flying a sky-ray past floating isles](docs/screenshots/skyray.jpg) |
 | ![Riding a sea-wyrm](docs/screenshots/seawyrm.jpg) | ![Fighting the Hollow](docs/screenshots/combat.jpg) |
-| ![Cinderreach volcano](docs/screenshots/cinderreach.jpg) | ![Night in Gloamfen](docs/screenshots/night.jpg) |
+| ![Cinderreach volcano](docs/screenshots/cinderreach.jpg) | ![Night over Gloamfen marsh](docs/screenshots/night.jpg) |
 | ![The Portal of Despair at dusk](docs/screenshots/portal.jpg) | ![The Blissless, where the grass is white](docs/screenshots/bliss.jpg) |
-| ![The Dimensional Limbo under its eclipse](docs/screenshots/limbo.jpg) | ![The Limbo tornado](docs/screenshots/tornado.jpg) |
+| ![The Limbo tornado under the eclipse](docs/screenshots/tornado.jpg) | ![A carved door with three dials, under the Lumen Tree](docs/screenshots/door.jpg) |
 
 <details>
 <summary><b>Spoilers: the First Makers' secret</b></summary>
