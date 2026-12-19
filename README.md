@@ -46,6 +46,14 @@ Nothing is downloaded or installed. Every model, texture, shader, sound and note
 - **Combat:** a three-hit staff combo, homing aether bolts, and a dodge roll. Dodge at the last moment for a *perfect dodge*, which slows time and refills your magic. There are four Hollow enemy types, including a crystal golem elite.
 - **Characters:** anime-style townsfolk and three other races (the antlered Cervari, the stone Mossborn and the Tidefolk), all drawn with toon shading, ink outlines and painted faces.
 - **Inventory and economy:** eight gatherable materials, healing draughts, a merchant who buys and sells, and a forge with four upgrade paths.
+- **The Blissless:** a second dimension reached through **the Portal of Despair**, a ring of black stone in the far southwest where the grass has already turned white. The white-cloaked **Pale Wanderer** stands by the guild. Talk to them and they walk you all the way there, waiting and waving whenever you fall behind. Over there everything is dead and the grass is white. Wake the 12 Dormant Hearts (hold E) and colour spreads back across the land. Wake them all and the Withered Heart blossoms. You also get:
+  - Pastel hares, two-tailed foxes and puffback sheep to pet. Feed one a treat and it follows you for good. Foxes dig up ghost-lilies, hares jump when you jump, and puffs heal you.
+  - Wisps to catch, the Ribs of the Old Whale to run along, bone-mushrooms to bounce on, ash updrafts, moths, jellies and a pale sky-whale.
+- **The Dimensional Limbo:** every trip through a portal strains the rift. The strain fades only slowly, and the vortex bleeds red as it builds. Cross too often in a short time and you fall into the Limbo instead: a red world under a black sun, where the land loops back on itself, the real portals hang out of reach on the horizon, and every way out you find shatters when you touch it. You stay there forever, even after a reload. Or almost: there is said to be one hidden way out. A clock counts every second you've spent there. A second clock counts down to the **red tornado**, which hunts you down, throws you about and tears up anything delicate it passes over. Survive it, and wait for the dust to settle: the Limbo has more to give up than it first seems, and what is lost there can be grown again.
+- **Bliss Beacon:** merge a ghost-lily with sun-amber (you also get three for waking every Dormant Heart). Used in either world, it calms the rift and resets your portal strain. Used in the Limbo, a golden pillar of light points the way out for three minutes.
+- **Herbs and herbalists:** eight herbs grow across the biomes; the ghost-lily grows only in the Blissless. Hold E to harvest them. Two herbalists post harvest and merge contracts on their own boards: Wren at her cart in Hearthmere, and the Hermit camped by the portal.
+- **The First Makers:** long before the guild, someone else lived here. Their marks are still about, if you know where to look and what wakes them. Most people walk past them every day.
+- **Merging (R):** put any two goods together and see what happens. There are thirteen recipes to discover (and a few more the Limbo teaches only to those who are stuck there), and each new one is kept in the codex. Results include a stamina tonic, an emberbrew that adds damage, aether dust, an animal treat, a wind charm for long glides, a prism that reveals the hidden Hearts and wisps, a Bliss Beacon, and a hero's elixir that gives every effect at once. Use merged goods from the inventory.
 - **Look:** a full day and night cycle with aurora, height fog, bloom, light rays, a water surface with waves, reflections and caustics, lava, and wind across the grass.
 - **Sound:** a generative soundtrack and foley built with WebAudio.
 
@@ -62,9 +70,11 @@ Nothing is downloaded or installed. Every model, texture, shader, sound and note
 | **E** | Interact, tame a mount, get off a mount. Hold E to awaken a waystone. |
 | **1 / 2 / 3** | Call your stag, sky-ray or sea-wyrm |
 | **Q** | Drink a healing draught |
-| **I / Tab** | Inventory |
+| **I / Tab** | Inventory (click a merged good to use it) |
+| **R** | Merge pouch (crafting) |
 | **M** | Map. At an awakened waystone the map is also fast travel. |
 | **H** | Show or hide the control hints |
+| **` / F8** | Tester panel: teleports, adopting animals, materials, hearts, rift strain and the Limbo, the tornado and the lily, the First Makers secret (spoilers), time of day. Local only (file://, localhost, 127.0.0.1), never on a hosted site. |
 | **C** | Dive (sky-ray) |
 
 **Where the mounts live:** two stags graze southwest of Hearthmere. A sky-ray circles just past the Lumen Tree. Sea-wyrms swim in the Azure Lagoon and off the Sunken Shore.
@@ -102,6 +112,13 @@ src/              source, concatenated in order by build.sh
   05_actors.js    anime characters, mounts, creatures, the Hollow
   06_gameplay.js  player, riding, combat, contracts, inventory, saving
   07_ui.js        pictogram UI, map, shop, and the generative audio
+  07b_bliss.js    the Blissless dimension and the Portal of Despair
+  07c_craft.js    herbs, herbalists, merging, item effects
+  07d_guide.js    the Pale Wanderer, who leads you to the portal
+  07e_devpanel.js tester control panel (local only)
+  07f_limbo.js    the Dimensional Limbo, the rift strain, and its secret
+  07g_ancient.js  the First Makers: rune stones, the sealed door, the vault, the relics
+  07h_storm.js    the Limbo tornado, and growing the golden lily again
   08_main.js      boot, input, main loop
   09_trailer.js   trailer recorder (dev tool, only active with ?trailer)
 tools/capture_server.py   local server that receives trailer frames

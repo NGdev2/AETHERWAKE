@@ -5,7 +5,9 @@
    ========================================================================= */
 window.TRAILER_TM = () => TM;
 window.TRAILER_RENDER = (from, only) => renderTrailer(from, only);
-const TRAILER = { on: new URLSearchParams(location.search).has('trailer'), W: 1920, H: 1080, FPS: 30 };
+window.TRAILER_AUDIO = () => recordTrailerAudio();
+const TR_MODE = new URLSearchParams(location.search).get('trailer') === 'short' ? 'short' : 'trailer';
+const TRAILER = { on: new URLSearchParams(location.search).has('trailer'), W: TR_MODE === 'short' ? 1080 : 1920, H: TR_MODE === 'short' ? 1920 : 1080, FPS: 30 };
 if (TRAILER.on) {
   const wait = setInterval(() => { if (gameState === 'title') { clearInterval(wait); trailerSetup(); } }, 200);
 }
@@ -20,6 +22,7 @@ function tReset() {
   if (P.mount) dismount(true);
   P.state = 'normal'; P.swimming = false; P.gliding = false; P.vel.set(0, 0, 0); P.combatT = 0;
   resetPose(); R.body.rotation.set(0, 0, 0); R.body.position.y = R.center; holdStaff(R, false); tHero(true);
+  RIDE_DIR = null;
 }
 function headingYaw(dx, dz) { return Math.atan2(-dx, -dz); } // cam.yaw whose forward points along (dx, dz)
 
@@ -63,11 +66,97 @@ const SHOTS = [
     cam(k) { const e = easeIO(k); const p = above(tv(lerp(40, 10, e), lerp(42, 60, e), lerp(280, 190, e)), 14); tPlace(p.x, p.z); return { pos: p, look: tv(0, lerp(70, 88, e), -95), fov: 48 }; },
     text: [{ t: 'AETHERWAKE', sub: 'PLAY FREE IN YOUR BROWSER', foot: 'github.com/NGdev2/AETHERWAKE', from: 0.25, to: 1.2, big: true }], fadeOut: 1.0 },
 ];
-const TRAILER_LEN = SHOTS.reduce((s, x) => s + x.d, 0);
-function shotAtTime(T) { let acc = 0; for (const s of SHOTS) { if (T < acc + s.d) return [s, acc]; acc += s.d; } return [SHOTS[SHOTS.length - 1], acc - SHOTS[SHOTS.length - 1].d]; }
+// ---------- vertical Short: one long sky-ray flight that points to the trailer ----------
+function rayMount(start, dir) {
+  const m = MOUNTS.find(m => m.type === 'ray'); const d = dir.clone().normalize();
+  m.pos.copy(start); m.yaw = Math.atan2(d.x, d.z); m.pitch = 0; m.roll = 0;
+  player.pos.copy(start); mountUp(m); m.vel.copy(d).multiplyScalar(30);
+  RIDE_DIR = d; input.keys.add('KeyW'); input.shiftDown = 1; player.st = player.maxSt;
+  TRAILER.m = m; return m;
+}
+function orbitTree(s, speed, r, h) {
+  const m = TRAILER.m, th = TRAILER.th0 + s * speed, cx = TREE_POS.x, cz = TREE_POS.y;
+  const radial = tv(Math.cos(th), 0, Math.sin(th)), tan = tv(-Math.sin(th), 0, Math.cos(th));
+  m.pos.set(cx + radial.x * r, h, cz + radial.z * r); m.vel.copy(tan).multiplyScalar(r * speed); RIDE_DIR = tan.clone();
+}
+function treeCamBasis(m) {
+  const th = Math.atan2(m.pos.z - TREE_POS.y, m.pos.x - TREE_POS.x);
+  return { radial: tv(Math.cos(th), 0, Math.sin(th)), tan: tv(-Math.sin(th), 0, Math.cos(th)) };
+}
+const SHORT_SHOTS = [
+  { name: 'hook', d: 4.5, day: 0.69, speed: 34, height: 120,
+    enter() { const i = SITES.islands[0]; rayMount(tv(i.x + 150, i.y + 5, i.z + 42), tv(-0.96, 0.03, -0.27)); },
+    cam(k) { const m = TRAILER.m, d = RIDE_DIR, side = tv(-d.z, 0, d.x); return { pos: m.pos.clone().addScaledVector(d, -8.5).addScaledVector(side, 2.4).add(tv(0, 2.3, 0)), look: m.pos.clone().addScaledVector(d, 12).add(tv(0, 0.7, 0)), fov: 68 }; },
+    text: [{ lines: ['NO DOWNLOAD.'], from: 0, to: 1.05, y: 0.16 }, { lines: ['JUST A BROWSER TAB.'], from: 0.36, to: 1.05, y: 0.215 }] },
+  { name: 'island', d: 6, day: 0.7, speed: 34, height: 120,
+    enter() { const i = SITES.islands[0]; rayMount(tv(i.x + 62, i.y - 6, i.z + 30), tv(-1, 0.02, 0)); },
+    cam(k) { const m = TRAILER.m, d = RIDE_DIR, a = lerp(1.5, 0.5, easeIO(k)); const v = tv(d.x * Math.cos(a) + d.z * Math.sin(a), 0, -d.x * Math.sin(a) + d.z * Math.cos(a)); return { pos: m.pos.clone().addScaledVector(v, 9).add(tv(0, 1.3, 0)), look: m.pos.clone().add(tv(0, 0.9, 0)), fov: 64 }; } },
+  { name: 'dive', d: 6, day: 0.665, speed: 38, height: 90,
+    enter() { const x = -690, z = -620; rayMount(tv(x, getHeight(x, z) + 140, z), tv(-0.55, -0.5, -0.7)); },
+    input(k) { RIDE_DIR.y = lerp(-0.55, -0.04, easeIO(k)); RIDE_DIR.normalize(); },
+    cam(k) { const m = TRAILER.m, d = RIDE_DIR, side = tv(-d.z, 0, d.x); return { pos: m.pos.clone().addScaledVector(d, -9).addScaledVector(side, 1.6).add(tv(0, 3.6, 0)), look: m.pos.clone().addScaledVector(d, 16), fov: 70 }; },
+    text: [{ lines: ['9 LANDS TO EXPLORE'], from: 0.1, to: 0.9, y: 0.16 }] },
+  { name: 'tree', d: 6, day: 0.735, speed: 28, height: 140,
+    enter() { TRAILER.th0 = 0.35; TRAILER.ty = getHeight(TREE_POS.x, TREE_POS.y) + 100; rayMount(tv(TREE_POS.x + Math.cos(0.35) * 74, TRAILER.ty, TREE_POS.y + Math.sin(0.35) * 74), tv(-Math.sin(0.35), 0, Math.cos(0.35))); },
+    input(k, s) { orbitTree(s, 0.4, 74, TRAILER.ty + Math.sin(s * 0.8) * 3); },
+    cam(k) { const m = TRAILER.m, { radial, tan } = treeCamBasis(m); return { pos: m.pos.clone().addScaledVector(radial, 12).addScaledVector(tan, -7).add(tv(0, 2.6, 0)), look: m.pos.clone().addScaledVector(tan, 5).addScaledVector(radial, -3), fov: 66 }; },
+    text: [{ lines: ['TAME 3 MOUNTS'], from: 0.1, to: 0.85, y: 0.16 }] },
+  { name: 'end', d: 6, day: 0.75, keep: true, speed: 20, height: 140, fadeOut: 0.7,
+    enter() { TRAILER.th0 = 0.35 + 6 * 0.4; },
+    input(k, s) { orbitTree(s, 0.3, 74, TRAILER.ty + Math.sin((s + 6) * 0.8) * 3); },
+    cam(k) { const m = TRAILER.m, { radial, tan } = treeCamBasis(m), e = easeIO(k); const look = m.pos.clone().lerp(tv(TREE_POS.x, TRAILER.ty + 12, TREE_POS.y), e * 0.6); return { pos: m.pos.clone().addScaledVector(radial, lerp(12, 34, e)).addScaledVector(tan, lerp(-7, -12, e)).add(tv(0, lerp(2.6, 9, e), 0)), look, fov: 66 }; },
+    text: [{ end: true, from: 0.12, to: 1.2 }] },
+];
+const ACTIVE = TR_MODE === 'short' ? SHORT_SHOTS : SHOTS;
+const TRAILER_LEN = ACTIVE.reduce((s, x) => s + x.d, 0);
+function shotAtTime(T) { let acc = 0; for (const s of ACTIVE) { if (T < acc + s.d) return [s, acc]; acc += s.d; } return [ACTIVE[ACTIVE.length - 1], acc - ACTIVE[ACTIVE.length - 1].d]; }
+function fitFont(g, text, px, weight, family, spacing, maxW) {
+  for (let p = px; p > 10; p -= 2) { g.font = `${weight} ${p}px ${family}`; g.letterSpacing = (spacing * p / px) + 'px'; if (g.measureText(text).width <= maxW) return p; }
+  return 10;
+}
+function drawShortText(g, shot, k) {
+  const W = TRAILER.W, H = TRAILER.H;
+  for (const tx of shot.text || []) {
+    const a = clamp((k - tx.from) / 0.08) * clamp((tx.to - k) / 0.08);
+    if (a <= 0) continue;
+    g.save(); g.globalAlpha = a; g.textAlign = 'center'; g.textBaseline = 'middle';
+    if (tx.end) {
+      const bg = g.createLinearGradient(0, H * 0.18, 0, H * 0.72);
+      bg.addColorStop(0, 'rgba(5,7,13,0)'); bg.addColorStop(0.35, 'rgba(5,7,13,.55)'); bg.addColorStop(0.75, 'rgba(5,7,13,.55)'); bg.addColorStop(1, 'rgba(5,7,13,0)');
+      g.fillStyle = bg; g.fillRect(0, H * 0.18, W, H * 0.54);
+      fitFont(g, 'AETHERWAKE', 112, 400, 'Cinzel', 20, W * 0.88);
+      g.shadowColor = 'rgba(246,223,164,.6)'; g.shadowBlur = 40;
+      const grd = g.createLinearGradient(0, H * 0.3, 0, H * 0.36); grd.addColorStop(0, '#fff3cf'); grd.addColorStop(1, '#d8b46a');
+      g.fillStyle = grd; g.fillText('AETHERWAKE', W / 2 + 10, H * 0.33);
+      g.shadowBlur = 0; g.strokeStyle = 'rgba(216,180,106,.85)'; g.lineWidth = 2;
+      const y = H * 0.37; g.beginPath(); g.moveTo(W / 2 - 260, y); g.lineTo(W / 2 - 24, y); g.moveTo(W / 2 + 24, y); g.lineTo(W / 2 + 260, y); g.stroke();
+      g.save(); g.translate(W / 2, y); g.rotate(Math.PI / 4); g.fillStyle = '#f6dfa4'; g.fillRect(-7, -7, 14, 14); g.restore();
+      fitFont(g, 'FREE OPEN-WORLD BROWSER GAME', 34, 600, 'Cinzel', 8, W * 0.86);
+      g.fillStyle = '#f2e6c8'; g.shadowColor = 'rgba(0,0,0,.7)'; g.shadowBlur = 12;
+      g.fillText('FREE OPEN-WORLD BROWSER GAME', W / 2 + 4, H * 0.405);
+      g.globalAlpha = a * (0.85 + 0.15 * Math.sin(k * 40));
+      fitFont(g, '▶  WATCH THE FULL TRAILER', 58, 400, 'Cinzel', 6, W * 0.86);
+      g.fillStyle = '#f6dfa4'; g.shadowColor = 'rgba(246,223,164,.5)'; g.shadowBlur = 24;
+      g.fillText('▶  WATCH THE FULL TRAILER', W / 2, H * 0.5);
+      g.globalAlpha = a;
+      fitFont(g, 'Comment “EXPLORE” for gameplay', 52, 600, '"Cormorant Garamond"', 1, W * 0.86);
+      g.fillStyle = '#ffffff'; g.shadowColor = 'rgba(0,0,0,.8)'; g.shadowBlur = 14;
+      g.fillText('Comment “EXPLORE” for gameplay', W / 2, H * 0.565);
+    } else {
+      tx.lines.forEach((line, li) => {
+        fitFont(g, line, 74, 400, 'Cinzel', 6, W * 0.86);
+        g.fillStyle = '#fff4dc'; g.shadowColor = 'rgba(0,0,0,.85)'; g.shadowBlur = 26;
+        g.fillText(line, W / 2 + 3, H * (tx.y + li * 0.055));
+      });
+    }
+    g.restore();
+  }
+}
+
 
 // ---------- overlay typography drawn into the frame ----------
 function drawTrailerText(g, shot, k) {
+  if (TR_MODE === 'short') return drawShortText(g, shot, k);
   const W = TRAILER.W, H = TRAILER.H;
   for (const tx of shot.text || []) {
     const a = clamp((k - tx.from) / 0.1) * clamp((tx.to - k) / 0.1);
@@ -100,11 +189,11 @@ function trailerSetup() {
   setQuality(2);
   startGame();
   $('hud').style.display = 'none';
-  player.maxHp = player.hp = 1e9;
+  player.maxHp = player.hp = 1e9; player.maxSt = player.st = 1e9;
   DAY.speed = 0;
   const panel = document.createElement('div');
   panel.style.cssText = 'position:fixed;left:12px;top:12px;z-index:200;display:flex;flex-direction:column;gap:8px;font:16px Cinzel,serif;color:#f6dfa4;background:#0a0e1ce6;padding:14px;border:1px solid #d8b46a';
-  panel.innerHTML = `<div>Trailer ${TRAILER_LEN.toFixed(1)}s</div><button id="trA" type="button">1 · Record audio</button><button id="trV" type="button">2 · Render video</button><div id="trS">ready</div>`;
+  panel.innerHTML = `<div>${TR_MODE === 'short' ? 'Short' : 'Trailer'} ${TRAILER_LEN.toFixed(1)}s</div><button id="trA" type="button">1 · Record audio</button><button id="trV" type="button">2 · Render video</button><div id="trS">ready</div>`;
   document.body.appendChild(panel);
   $('trA').onclick = () => recordTrailerAudio();
   $('trV').onclick = () => renderTrailer();
@@ -119,11 +208,12 @@ async function renderTrailer(fromShot, onlyOne) {
   const post = async (url, body) => { for (let a = 0; ; a++) { try { const r = await fetch(url, { method: 'POST', body }); if (r.ok) return r; } catch (e) { if (a > 20) throw e; } await new Promise(r => setTimeout(r, 300)); } };
   const toBlob = (q) => comp.toDataURL('image/jpeg', q); // synchronous: not throttled in background tabs
   let skipping = !!fromShot;
-  for (const shot of SHOTS) {
+  for (const shot of ACTIVE) {
     if (skipping && shot.name !== fromShot) { frameNo += Math.round(shot.d * TRAILER.FPS); continue; }
     if (onlyOne && !skipping && shot.name !== fromShot) break;
     skipping = false;
-    tReset(); DAY.t = shot.day; updateDay(0); refreshEnv(); shot.enter();
+    if (!shot.keep) tReset();
+    DAY.t = shot.day; updateDay(0); refreshEnv(); shot.enter();
     const n = Math.round(shot.d * TRAILER.FPS), stillAt = Math.floor(n * 0.55);
     for (let i = -15; i < n; i++) {
       const k = Math.max(0, i) / n, s = Math.max(0, i) * dt;
@@ -151,15 +241,19 @@ async function renderTrailer(fromShot, onlyOne) {
   TRAILER.done = frameNo;
 }
 async function recordTrailerAudio() {
-  AUDIO.start();
-  const rec = new MediaRecorder(AUDIO.captureStream(), { mimeType: 'audio/webm;codecs=opus', audioBitsPerSecond: 192000 });
-  const chunks = []; rec.ondataavailable = (e) => chunks.push(e.data);
+  const LEN = TRAILER_LEN + 1.5;
+  AUDIO.startOffline(LEN);
   // a cue sheet that follows the picture
   const cues = []; const at = (T, f) => cues.push([T, f]);
   let acc = 0;
-  for (const s of SHOTS) {
+  for (const s of ACTIVE) {
     const S = acc;
-    if (S > 0) at(S - 0.05, () => AUDIO.whoosh(0.7));
+    if (s.name === 'hook') { at(0.02, () => { AUDIO.boom(0.8); AUDIO.mount('ray'); }); at(0.6, () => AUDIO.riser(1.6)); }
+    if (s.name === 'island') at(S + 1.4, () => AUDIO.whoosh(1));
+    if (s.name === 'dive') { at(S + 0.05, () => AUDIO.riser(2.2)); at(S + 2.3, () => AUDIO.whoosh(1)); }
+    if (s.name === 'tree') at(S + 0.4, () => AUDIO.whale(0.8));
+    if (s.name === 'end') { at(S + 0.5, () => { AUDIO.boom(0.9); AUDIO.bell(); }); at(S + 1.0, () => AUDIO.rankUp()); }
+    if (S > 0 && !s.keep) at(S - 0.05, () => AUDIO.whoosh(0.7));
     if (s.name === 'dawn') { at(0.2, () => AUDIO.riser(1.4)); at(1.45, () => { AUDIO.boom(1); AUDIO.rankUp(); }); }
     if (s.name === 'emberwood') for (let t = 0.2; t < s.d; t += 0.3) at(S + t, () => AUDIO.step(true));
     if (s.name === 'stag') { at(S + 0.1, () => AUDIO.mount('stag')); for (let t = 0.3; t < s.d; t += 0.27) at(S + t, () => AUDIO.hoof()); }
@@ -175,20 +269,30 @@ async function recordTrailerAudio() {
     acc += s.d;
   }
   cues.sort((a, b) => a[0] - b[0]);
-  rec.start(); const t0 = performance.now(); trStatus('recording audio…');
-  await new Promise((res) => {
-    let last = t0;
-    const iv = setInterval(() => {
-      const now = performance.now(), T = (now - t0) / 1000, dt = (now - last) / 1000; last = now;
+  trStatus('rendering audio…');
+  const dt = 0.025;
+  for (let T = 0; T < LEN; T += dt) {
+    AUDIO.setTime(T);
+    {
       while (cues.length && cues[0][0] <= T) cues.shift()[1]();
       const [s] = shotAtTime(T);
       const night = s.day > 0.85 || s.day < 0.2 ? 1 : 0;
-      const speed = { emberwood: 10, stag: 20, skyray: 24, seawyrm: 16 }[s.name] || 0;
-      AUDIO.tick(dt, night, speed, s.name === 'skyray' ? 120 : 2, s.name === 'combat');
-      if (T > TRAILER_LEN + 1.5) { clearInterval(iv); res(); }
-    }, 25);
-  });
-  rec.stop(); await new Promise(r => rec.onstop = r);
-  await fetch('/audio', { method: 'POST', body: new Blob(chunks, { type: 'audio/webm' }) });
+      const speed = s.speed ?? ({ emberwood: 10, stag: 20, skyray: 24, seawyrm: 16 }[s.name] || 0);
+      AUDIO.tick(dt, night, speed, s.height ?? (s.name === 'skyray' ? 120 : 2), s.name === 'combat');
+    }
+  }
+  const buf = await AUDIO.renderOffline();
+  await fetch('/audio?ext=wav', { method: 'POST', body: encodeWav(buf) });
   trStatus('audio saved'); TRAILER.audioDone = true;
+}
+
+function encodeWav(buf) { // 16-bit PCM stereo
+  const n = buf.length, ch = buf.numberOfChannels, out = new DataView(new ArrayBuffer(44 + n * ch * 2));
+  const w = (o, str) => { for (let i = 0; i < str.length; i++) out.setUint8(o + i, str.charCodeAt(i)); };
+  w(0, 'RIFF'); out.setUint32(4, 36 + n * ch * 2, true); w(8, 'WAVE'); w(12, 'fmt '); out.setUint32(16, 16, true); out.setUint16(20, 1, true);
+  out.setUint16(22, ch, true); out.setUint32(24, buf.sampleRate, true); out.setUint32(28, buf.sampleRate * ch * 2, true); out.setUint16(32, ch * 2, true); out.setUint16(34, 16, true);
+  w(36, 'data'); out.setUint32(40, n * ch * 2, true);
+  const data = [...Array(ch)].map((_, c) => buf.getChannelData(c)); let o = 44;
+  for (let i = 0; i < n; i++) for (let c = 0; c < ch; c++) { out.setInt16(o, Math.max(-1, Math.min(1, data[c][i])) * 32767, true); o += 2; }
+  return new Blob([out], { type: 'audio/wav' });
 }

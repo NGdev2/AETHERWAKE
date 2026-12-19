@@ -34,7 +34,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         elif url.path == '/still':
             path = os.path.join(OUT, 'stills', os.path.basename(query['name'][0]) + '.jpg')
         elif url.path == '/audio':
-            path = os.path.join(OUT, 'audio.webm')
+            ext = os.path.basename(query.get('ext', ['webm'])[0])
+            path = os.path.join(OUT, 'audio.' + ext)
         elif url.path == '/log':
             print(data.decode('utf-8', 'replace'), flush=True)
         if path:
