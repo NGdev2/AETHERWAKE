@@ -75,6 +75,7 @@ function buildDevPanel() {
       ['+ regrow kit', () => devGive(k => ['seedhusk', 'embersoil', 'trowel', 'rustycan', 'suntear', 'sunshard'].includes(k), 2)],
       ['Go to lily bed', () => { if (DIM !== 'limbo') fallIntoLimbo(false); const p = LIMBO.way.seedPos; player.pos.set(p.x + 3, getHeight(p.x + 3, p.z + 3) + 0.5, p.z + 3); }],
       ['Go to spring', () => { if (DIM !== 'limbo') fallIntoLimbo(false); const p = LIMBO.spring; player.pos.set(p.x + 4, getHeight(p.x + 4, p.z) + 0.5, p.z); }],
+      ['Unlock Blissless skin', () => { if (!save.skins.includes('blissless')) save.skins.push('blissless'); writeSave(); }], ['Wear Blissless', () => { if (!save.skins.includes('blissless')) save.skins.push('blissless'); wearSkin('blissless'); }], ['Wear default', () => wearSkin('default')],
       ['Grow lily now', () => { if (save.limbo.lilyDead) { save.limbo.bed = 3; save.limbo.grow = 39; updateBedLook(); } }],
     ])}
     ${devSection('First Makers (secret)', [

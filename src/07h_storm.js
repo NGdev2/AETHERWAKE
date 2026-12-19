@@ -245,7 +245,7 @@ function updateLilyBed(dt, t) {
   const k = clamp(L.grow / 40);
   LIMBO.bed.sprout.scale.setScalar(1 + k * 3); LIMBO.bed.sprout.position.y = 0.5 + k * 0.6;
   if (Math.random() < dt * (6 + k * 20)) sparks.spawn(LIMBO.way.seedPos.x + rr(-0.6, 0.6), LIMBO.way.seedPos.y + rr(0.3, 1.5), LIMBO.way.seedPos.z + rr(-0.6, 0.6), 0, rr(0.3, 1), 0, new THREE.Color(2.8, 2.2, 0.9), 0.2, 1.4);
-  if (k >= 1) { restoreLily(); AUDIO.relic(2); UI.toast('ghostlily', '+1'); sparks.burst(LIMBO.way.seedPos.clone().add(new V3(0, 1, 0)), 160, new THREE.Color(3, 2.5, 1.1), 8, 0.6, 2, -1, 2); writeSave(); }
+  if (k >= 1) { restoreLily(); L.regrown = true; AUDIO.relic(2); UI.toast('ghostlily', '+1'); sparks.burst(LIMBO.way.seedPos.clone().add(new V3(0, 1, 0)), 160, new THREE.Color(3, 2.5, 1.1), 8, 0.6, 2, -1, 2); writeSave(); }
   updateBedLook();
 }
 function updateRemnants(dt, t) {

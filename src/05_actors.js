@@ -344,8 +344,8 @@ function makeHumanoid(o) {
     if (o.hat === 'brim') { Hd.add(new THREE.CylinderGeometry(hr * 2.2, hr * 2.3, 0.02, 22), o.hatC ?? 0x2a1a2a, 0, hr * 0.78, -hr * 0.05, { rx: -0.12 }); Hd.add(new THREE.CylinderGeometry(hr * 0.85, hr * 1.05, hr * 1.1, 18), o.hatC ?? 0x2a1a2a, 0, hr * 1.25, -hr * 0.1, { rx: -0.12 }); Hd.add(new THREE.CylinderGeometry(hr * 1.06, hr * 1.06, 0.03, 18), trim, 0, hr * 0.85, -hr * 0.08, { rx: -0.12 }); }
     if (o.goggles) {
       for (const s of [-1, 1]) { Hd.add(new THREE.TorusGeometry(0.032, 0.011, 6, 14), trim, s * 0.045, hr * 0.78, hr * 0.62, { rx: -0.9 }); }
-      Hd.add(new THREE.TorusGeometry(hr * 1.06, 0.012, 5, 22), 0x3a2418, 0, hr * 0.62, -hr * 0.05, { rx: Math.PI / 2 - 0.35 });
-      for (const s of [-1, 1]) { const lens = mesh(new THREE.CircleGeometry(0.03, 12), M(0x7ae8ff, { glow: 1.6 }), s * 0.045, hr * 0.78 + 0.003, hr * 0.62 + 0.004, R.head); lens.rotation.x = -0.9; lens.castShadow = false; }
+      Hd.add(new THREE.TorusGeometry(hr * 1.06, 0.012, 5, 22), o.strap ?? 0x3a2418, 0, hr * 0.62, -hr * 0.05, { rx: Math.PI / 2 - 0.35 });
+      for (const s of [-1, 1]) { const lens = mesh(new THREE.CircleGeometry(0.03, 12), M(o.lens ?? 0x7ae8ff, { glow: 1.6 }), s * 0.045, hr * 0.78 + 0.003, hr * 0.62 + 0.004, R.head); lens.rotation.x = -0.9; lens.castShadow = false; }
     }
     if (o.earring) for (const s of [-1, 1]) { const e = mesh(new THREE.OctahedronGeometry(0.014, 0), M(o.earring, { glow: 2.5 }), s * hr, -hr * 0.4, 0, R.head); e.castShadow = false; }
   }
@@ -403,31 +403,40 @@ function animateRig(R, dt, move, t, extra = {}) {
 function setOutlines(R, on) { if (R._ol === on) return; R._ol = on; for (const o of R.outlines) o.visible = on; }
 
 // ---------- the player ----------
-function makeExplorer() {
+// The explorer's looks. 'blissless' is earned only by growing the golden lily again in the Limbo and
+// walking out with it: everything bleached to bone and ash, the eyes gone pale as the Blissless sky.
+const SKINS = {
+  default: { look: { skin: 0xf6d2b6, hair: 0xeef0f8, eye: 0xffa830, accent: 0xb8202e, coat: 0x1e2c5a, coat2: 0x16213f, shirt: 0xf2ede4, pants: 0x2a2632, boots: 0x5a321e, trim: 0xe8c068, glove: 0x2a2030, earring: 0x8ae8ff },
+    scarf: 0xc0202e, bag: 0x7a4c2a, roll: 0x9a7a52, wood: 0x3a2618, metal: 0xe8c068, gem: 0x8ae8ff, sail: [1.6, 1.2, 0.6] },
+  blissless: { look: { skin: 0xf2ece6, hair: 0xffffff, eye: 0xb8d8f0, accent: 0xd8d4e8, coat: 0xe6e2dc, coat2: 0xc4c0c8, shirt: 0x2a2830, pants: 0xd4d0cc, boots: 0x6a6670, trim: 0xb8c0d4, glove: 0xf4f2f0, earring: 0xffffff, strap: 0xa8a4ac, lens: 0xe8f0ff },
+    scarf: 0xe8e2f2, bag: 0xb8b2aa, roll: 0xd8d2c8, wood: 0xe0dcd4, metal: 0xc8d0e0, gem: 0xf0f4ff, sail: [1.5, 1.5, 1.6], motes: true },
+};
+function makeExplorer(skinKey = 'default') {
+  const K = SKINS[skinKey] || SKINS.default;
   const R = makeHumanoid({
-    race: 'human', gender: 'm', skin: 0xf6d2b6, hair: 0xeef0f8, hairStyle: 'spiky', eye: 0xffa830, accent: 0xb8202e,
-    coat: 0x1e2c5a, coat2: 0x16213f, shirt: 0xf2ede4, pants: 0x2a2632, boots: 0x5a321e, trim: 0xe8c068, glove: 0x2a2030, goggles: true, earring: 0x8ae8ff, pauldron: true,
+    race: 'human', gender: 'm', hairStyle: 'spiky', goggles: true, pauldron: true, ...K.look,
   });
+  R.skin = skinKey; R.motes = !!K.motes;
   // scarf: collar wrap and a trailing tail
-  new Part(R.torso, R).add(new THREE.TorusGeometry(0.1, 0.042, 8, 18), 0xc0202e, 0, 0.58, 0, { rx: Math.PI / 2 }).build();
+  new Part(R.torso, R).add(new THREE.TorusGeometry(0.1, 0.042, 8, 18), K.scarf, 0, 0.58, 0, { rx: Math.PI / 2 }).build();
   R.scarf = []; let parent = pivot(R.torso, 0.06, 0.57, -0.1);
   for (let i = 0; i < 6; i++) {
     const seg = pivot(parent, 0, 0, i === 0 ? 0 : -0.12);
-    new Part(seg, R).add(new THREE.BoxGeometry(0.09, 0.018, 0.13), 0xc0202e, 0, 0, -0.06, { double: true }).build(false);
+    new Part(seg, R).add(new THREE.BoxGeometry(0.09, 0.018, 0.13), K.scarf, 0, 0, -0.06, { double: true }).build(false);
     R.scarf.push(seg); parent = seg;
   }
   // satchel & bedroll
-  new Part(R.torso, R).add(new THREE.BoxGeometry(0.24, 0.24, 0.1), 0x7a4c2a, 0, 0.3, -0.17).add(new THREE.CylinderGeometry(0.065, 0.065, 0.32, 10), 0x9a7a52, 0, 0.47, -0.2, { rz: Math.PI / 2 }).build();
+  new Part(R.torso, R).add(new THREE.BoxGeometry(0.24, 0.24, 0.1), K.bag, 0, 0.3, -0.17).add(new THREE.CylinderGeometry(0.065, 0.065, 0.32, 10), K.roll, 0, 0.47, -0.2, { rz: Math.PI / 2 }).build();
   // the aether staff — a group that can be stowed on the back or held
   R.staff = new THREE.Group();
   const SP = new Part(R.staff, null);
-  SP.add(new THREE.CylinderGeometry(0.02, 0.026, 1.6, 7), 0x3a2618, 0, 0.3, 0);
-  SP.add(new THREE.TorusGeometry(0.085, 0.015, 6, 14), 0xe8c068, 0, 1.12, 0);
-  for (let k = 0; k < 3; k++) SP.add(new THREE.ConeGeometry(0.016, 0.15, 4), 0xe8c068, Math.cos(k * 2.09) * 0.065, 1.17, Math.sin(k * 2.09) * 0.065, { rz: Math.cos(k * 2.09) * -0.4, rx: Math.sin(k * 2.09) * 0.4 });
-  SP.add(new THREE.CylinderGeometry(0.03, 0.03, 0.06, 8), 0xe8c068, 0, -0.48, 0);
+  SP.add(new THREE.CylinderGeometry(0.02, 0.026, 1.6, 7), K.wood, 0, 0.3, 0);
+  SP.add(new THREE.TorusGeometry(0.085, 0.015, 6, 14), K.metal, 0, 1.12, 0);
+  for (let k = 0; k < 3; k++) SP.add(new THREE.ConeGeometry(0.016, 0.15, 4), K.metal, Math.cos(k * 2.09) * 0.065, 1.17, Math.sin(k * 2.09) * 0.065, { rz: Math.cos(k * 2.09) * -0.4, rx: Math.sin(k * 2.09) * 0.4 });
+  SP.add(new THREE.CylinderGeometry(0.03, 0.03, 0.06, 8), K.metal, 0, -0.48, 0);
   SP.build();
-  R.crystal = mesh(new THREE.OctahedronGeometry(0.07, 0), M(0x8ae8ff, { glow: 4 }), 0, 1.17, 0, R.staff); R.crystal.scale.y = 1.6; R.crystal.castShadow = false;
-  R.light = new THREE.PointLight(0x8ae8ff, 2, 14, 2); R.light.position.set(0, 1.2, 0); R.staff.add(R.light);
+  R.crystal = mesh(new THREE.OctahedronGeometry(0.07, 0), M(K.gem, { glow: 4 }), 0, 1.17, 0, R.staff); R.crystal.scale.y = 1.6; R.crystal.castShadow = false;
+  R.light = new THREE.PointLight(K.gem, 2, 14, 2); R.light.position.set(0, 1.2, 0); R.staff.add(R.light);
   R.staffBack = pivot(R.torso, 0.02, 0.3, -0.2);
   R.staffBack.rotation.set(0, 0, 0.72);
   holdStaff(R, false);
@@ -436,7 +445,7 @@ function makeExplorer() {
   const sg = new THREE.BufferGeometry();
   sg.setAttribute('position', new THREE.BufferAttribute(new Float32Array([0, 0.1, 0, -1.6, 0.35, -0.3, -1.1, -0.15, -0.5, 0, 0.1, 0, 1.6, 0.35, -0.3, 1.1, -0.15, -0.5, 0, 0.1, 0, -1.1, -0.15, -0.5, 0, -0.35, -0.35, 0, 0.1, 0, 0, -0.35, -0.35, 1.1, -0.15, -0.5]), 3));
   sg.computeVertexNormals();
-  R.sailMesh = mesh(sg, new THREE.MeshBasicMaterial({ color: new THREE.Color(1.6, 1.2, 0.6), transparent: true, opacity: 0.55, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false }), 0, 0, 0, R.sail); R.sailMesh.castShadow = false;
+  R.sailMesh = mesh(sg, new THREE.MeshBasicMaterial({ color: new THREE.Color(...K.sail), transparent: true, opacity: 0.55, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false }), 0, 0, 0, R.sail); R.sailMesh.castShadow = false;
   R.sail.scale.setScalar(0.01); R.sail.visible = false;
   const tg = new THREE.RingGeometry(0.9, 1.75, 24, 1, -0.2, Math.PI * 0.9);
   R.trail = new THREE.Mesh(tg, new THREE.MeshBasicMaterial({ color: new THREE.Color(2, 3.2, 4), transparent: true, opacity: 0, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false }));

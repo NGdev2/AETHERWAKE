@@ -161,7 +161,7 @@ function simStep(rdt) {
         updateFolk(gdt, t, player); updateWildMounts(gdt, t, player); updatePortal(gdt, t); updateGuide(gdt, t); updateAncientOver(gdt, t);
         revealFog(player.pos.x, player.pos.z, player.mount && player.mount.type === 'ray' ? 140 : 75);
       }
-      updateHerbs(gdt, t); updateBuffs(gdt); updateRelics(gdt, t);
+      updateHerbs(gdt, t); updateBuffs(gdt); updateRelics(gdt, t); updateSkinFx(gdt);
     }
     regionT -= rdt;
     if (regionT <= 0) {
@@ -199,5 +199,5 @@ function simStep(rdt) {
   sparks.mat.uniforms.uScale.value = smoke.mat.uniforms.uScale.value = viewH() * Q.scale * 0.5;
 }
 
-window.AW = { THREE, scene, COLL_OVER, surfTop, resolveCollisions, chunkMeshes, topAt, insideFoot, collidersNear, BLISS, LIMBO, VAULT, ANC, STORM, simStep, updateGuide, updateFolk, guideRoute, guideClear, guideBlocked, PORTAL_POS, enterVault, leaveVault, turnDial, stormState, tendBed, wakeRune, openDoor, startTornado, killLily, fallIntoLimbo, leaveLimbo, riftStrain, GUIDE, talkGuide, crossPortal, setDimension, BUFF, HERBS, RECIPES, useItem, player, cam, DAY, input, UI, save, SITES, ENEMIES, MOUNTS, FOLK, guild, startGame, onAttack, onCast, onJump, onDodge, mountUp, dismount, summonMount, getHeight, groundAt, TIME, renderer, TRAMPOLINES };
+window.AW = { wearSkin, SKINS, THREE, scene, COLL_OVER, surfTop, resolveCollisions, chunkMeshes, topAt, insideFoot, collidersNear, BLISS, LIMBO, VAULT, ANC, STORM, simStep, updateGuide, updateFolk, guideRoute, guideClear, guideBlocked, PORTAL_POS, enterVault, leaveVault, turnDial, stormState, tendBed, wakeRune, openDoor, startTornado, killLily, fallIntoLimbo, leaveLimbo, riftStrain, GUIDE, talkGuide, crossPortal, setDimension, BUFF, HERBS, RECIPES, useItem, player, cam, DAY, input, UI, save, SITES, ENEMIES, MOUNTS, FOLK, guild, startGame, onAttack, onCast, onJump, onDodge, mountUp, dismount, summonMount, getHeight, groundAt, TIME, renderer, TRAMPOLINES };
 boot().catch(err => { console.error(err); const l = $('loading'); if (l) l.insertAdjacentHTML('beforeend', `<div style="color:#ff8a8a;font-family:var(--body);font-size:18px;max-width:80vw;text-align:center">${String(err && err.message || err)}</div>`); });
