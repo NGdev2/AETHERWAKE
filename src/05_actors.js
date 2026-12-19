@@ -49,57 +49,141 @@ class Part {
   }
 }
 
-// ---------- painted anime faces ----------
-const _faceCache = new Map();
-function faceTexture(eye, closed, opts = {}) {
-  const key = eye + '|' + closed + '|' + JSON.stringify(opts);
-  if (_faceCache.has(key)) return _faceCache.get(key);
-  const W = 256, H = 160, c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d');
-  const ec = '#' + new THREE.Color(eye).getHexString();
-  const dark = '#' + new THREE.Color(eye).multiplyScalar(0.35).getHexString();
-  const ink = opts.ink || '#2a1a24';
-  const eyeY = opts.eyeY ?? 84, sep = opts.sep ?? 54, ew = opts.ew ?? 19, eh = opts.eh ?? 25;
-  if (opts.blush !== false) { for (const s of [-1, 1]) { const g = x.createRadialGradient(128 + s * 66, eyeY + 30, 2, 128 + s * 66, eyeY + 30, 20); g.addColorStop(0, 'rgba(255,120,140,.45)'); g.addColorStop(1, 'rgba(255,120,140,0)'); x.fillStyle = g; x.fillRect(128 + s * 66 - 22, eyeY + 8, 44, 44); } }
-  for (const s of [-1, 1]) {
-    const cx = 128 + s * sep;
-    if (closed) {
-      x.strokeStyle = ink; x.lineWidth = 5; x.lineCap = 'round';
-      x.beginPath(); x.arc(cx, eyeY - 4, ew, Math.PI * 0.15, Math.PI * 0.85); x.stroke();
-    } else {
-      x.fillStyle = '#fbfaf8'; x.beginPath(); x.ellipse(cx, eyeY, ew, eh, 0, 0, TAU); x.fill();
-      const g = x.createLinearGradient(0, eyeY - eh, 0, eyeY + eh); g.addColorStop(0, dark); g.addColorStop(0.55, ec); g.addColorStop(1, '#ffffff');
-      x.fillStyle = g; x.beginPath(); x.ellipse(cx + s * 1, eyeY + 2, ew * 0.82, eh * 0.86, 0, 0, TAU); x.fill();
-      x.fillStyle = dark; x.beginPath(); x.ellipse(cx + s * 1, eyeY + 1, ew * 0.38, eh * 0.45, 0, 0, TAU); x.fill();
-      x.fillStyle = '#fff'; x.beginPath(); x.arc(cx - 6, eyeY - 10, 6, 0, TAU); x.fill();
-      x.beginPath(); x.arc(cx + 6, eyeY + 9, 2.6, 0, TAU); x.fill();
-      x.strokeStyle = ink; x.lineCap = 'round'; x.lineWidth = 6;
-      x.beginPath(); x.ellipse(cx, eyeY + 2, ew + 2, eh + 1, 0, Math.PI * 1.08, Math.PI * 1.92); x.stroke();
-      x.lineWidth = 4; x.beginPath(); x.moveTo(cx + s * (ew + 1), eyeY - eh * 0.45); x.lineTo(cx + s * (ew + 9), eyeY - eh * 0.75); x.stroke();
-      x.lineWidth = 2; x.beginPath(); x.ellipse(cx, eyeY, ew - 1, eh, 0, Math.PI * 0.25, Math.PI * 0.75); x.stroke();
-    }
-    x.strokeStyle = opts.brow || ink; x.lineWidth = 3.5; x.lineCap = 'round';
-    x.beginPath(); x.moveTo(cx - s * 14, eyeY - eh - 12 + (opts.fierce ? -4 * s * s : 0)); x.quadraticCurveTo(cx, eyeY - eh - 18, cx + s * 18, eyeY - eh - (opts.fierce ? 6 : 12)); x.stroke();
+// ---------- living faces ----------
+// The face is drawn by a shader on a thin shell in front of the head, not painted into a texture:
+// crisp at any distance, and every part of it moves. Each character has its own handful of
+// numbers (lids, gaze, mouth, brows, cheeks) that blink(), talk and moods drive every frame.
+// Coordinates are angles on the head: X across (radians from the nose), Y down from the eye line.
+const FACE_GLSL = /* glsl */`
+  uniform vec3 uEye, uInk, uBrow;
+  uniform vec4 uShape;   // x: eye spacing, y: eye half-width, z: eye half-height, w: blush
+  uniform vec4 uLids;    // x: blink (0 open, 1 shut), y: lower lid / squint, z: happy-closed, w: fierce brows
+  uniform vec4 uMouth;   // x: open, y: smile (-1 frown .. 1 grin), z: width, w: brow raise
+  uniform vec2 uGaze;
+  varying vec3 vFacePos;
+  float aaStep(float e, float v) { float w = fwidth(v) * 0.75; return smoothstep(e - w, e + w, v); }
+  float band(float d, float hw0) { float w = fwidth(d) * 0.75 + 1e-5; return 1.0 - smoothstep(hw0 - w, hw0 + w, abs(d)); }
+  // the upper lid: an arch over the open eye that sweeps down and turns into a happy curve when shut
+  float lidY(float x, float blink, float happy) {
+    float arch = -sqrt(max(0.0, 1.0 - x * x)) * 1.02;
+    float shut = mix(0.18 - 0.05 * x * x, 0.62 - 0.62 * sqrt(max(0.0, 1.0 - x * x)) + 0.12, happy);
+    return mix(arch, shut, blink);
   }
-  x.strokeStyle = 'rgba(160,90,90,.6)'; x.lineWidth = 2; x.beginPath(); x.moveTo(128, eyeY + 26); x.lineTo(126, eyeY + 31); x.stroke();
-  x.strokeStyle = ink; x.lineWidth = 3; x.beginPath();
-  if (opts.smile !== false) x.arc(128, eyeY + 34, 8, Math.PI * 0.2, Math.PI * 0.8); else { x.moveTo(121, eyeY + 42); x.lineTo(135, eyeY + 42); }
-  x.stroke();
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
-  _faceCache.set(key, t); return t;
-}
+  vec4 drawFace() {
+    vec3 n = normalize(vFacePos);
+    vec2 P = vec2(atan(n.x, n.z), acos(clamp(n.y, -1.0, 1.0)) - 1.656);
+    vec3 col = vec3(0.0); float a = 0.0;
+    #define PAINT(c, m) { float _m = clamp(m, 0.0, 1.0); col = mix(col, c, _m); a = max(a, _m); }
+    // cheeks
+    if (uShape.w > 0.0) for (int k = 0; k < 2; k++) {
+      float s = k == 0 ? -1.0 : 1.0; float d = length((P - vec2(s * (uShape.x + 0.11), 0.24)) / vec2(0.15, 0.09));
+      float m = (1.0 - smoothstep(0.0, 1.0, d)) * 0.42 * uShape.w; col = mix(col, vec3(1.0, 0.47, 0.55), m / max(a + m, 1e-3)); a = max(a, m);
+    }
+    for (int k = 0; k < 2; k++) {
+      float s = k == 0 ? -1.0 : 1.0;
+      vec2 q = (P - vec2(s * uShape.x, 0.0)) / uShape.yz;
+      q.x *= s;                                     // +x is always the outer corner
+      float e = length(q);
+      float blink = uLids.x, happy = uLids.z;
+      float top = lidY(q.x, blink, happy);
+      float bottom = mix(1.0, 0.55, uLids.y) * sqrt(max(0.0, 1.0 - q.x * q.x));
+      float inside = (1.0 - aaStep(1.0, e)) * aaStep(top, q.y) * (1.0 - aaStep(bottom, q.y));
+      if (inside > 0.0) {
+        vec3 c = vec3(0.985, 0.98, 0.97);
+        vec2 g = q - vec2(uGaze.x * 0.32 * s, uGaze.y * 0.22 + 0.06);
+        vec2 gi = g / vec2(0.8, 0.86);
+        float iris = 1.0 - aaStep(1.0, length(gi));
+        vec3 ic = mix(uEye * 0.32, uEye, smoothstep(-0.9, 0.2, gi.y)); ic = mix(ic, uEye * 1.35 + 0.18, smoothstep(0.35, 0.95, gi.y));
+        ic *= 0.85 + 0.15 * sin(atan(gi.y, gi.x) * 9.0) * smoothstep(0.3, 0.9, length(gi));   // fibres
+        c = mix(c, ic, iris);
+        c = mix(c, uEye * 0.18, 1.0 - aaStep(1.0, length(g / vec2(0.36, 0.44))));            // pupil
+        c = mix(c, vec3(1.0), 1.0 - aaStep(1.0, length((g - vec2(-0.3 * s, -0.36)) / vec2(0.24, 0.26))));
+        c = mix(c, vec3(1.0), 1.0 - aaStep(1.0, length((g - vec2(0.28 * s, 0.4)) / 0.1)));
+        c *= 1.0 - 0.28 * smoothstep(0.35, -0.2, q.y - top);                                   // lid shadow
+        PAINT(c, inside);
+      }
+      // upper lash line, thick in the middle, with a flick at the outer corner
+      float lx = clamp(q.x, -1.0, 1.0);
+      float lash = band(q.y - lidY(lx, blink, happy), mix(0.16, 0.12, blink) * (0.55 + 0.45 * sqrt(max(0.0, 1.0 - lx * lx * 0.8)))) * (1.0 - aaStep(1.06, abs(q.x)));
+      float wing = band(q.y - (-0.55 - (q.x - 1.0) * 0.55 + blink * 0.9), 0.1) * aaStep(0.92, q.x) * (1.0 - aaStep(1.42, q.x));
+      PAINT(uInk, max(lash, wing * (1.0 - happy * blink)));
+      // lower lash, faint
+      float low = band(q.y - bottom, 0.045) * aaStep(-0.55, q.x) * (1.0 - aaStep(0.8, q.x)) * (1.0 - blink * 0.8);
+      PAINT(uInk * 1.2, low * 0.55);
+      // brow
+      float bx = q.x;
+      float by = -1.62 - uMouth.w * 0.35 + 0.22 * bx * bx - 0.12 * bx + uLids.w * (0.42 - 0.3 * bx) + uLids.y * 0.15;
+      float brow = band(q.y - by, 0.11 * (1.0 - 0.35 * smoothstep(0.2, 1.1, bx))) * aaStep(-0.8, bx) * (1.0 - aaStep(1.1, bx));
+      PAINT(uBrow, brow);
+    }
+    // nose: a soft tick
+    float nose = band(P.x - 0.012 + (P.y - 0.2) * 0.25, 0.004) * aaStep(0.18, P.y) * (1.0 - aaStep(0.235, P.y));
+    PAINT(vec3(0.62, 0.36, 0.36), nose * 0.55);
+    // mouth
+    vec2 m = P - vec2(0.0, 0.272);
+    float hw = uMouth.z * (0.9 + 0.25 * max(uMouth.y, 0.0));
+    float curve = uMouth.y * 0.022 * (1.0 - (m.x / hw) * (m.x / hw));   // + : the middle dips, a smile
+    if (uMouth.x > 0.02) {
+      vec2 mo = (m - vec2(0.0, curve * 0.5 + uMouth.x * 0.012)) / vec2(hw * (0.7 + 0.25 * uMouth.x), 0.006 + uMouth.x * 0.05);
+      float open = 1.0 - aaStep(1.0, length(mo));
+      vec3 mc = mix(vec3(0.42, 0.08, 0.12), vec3(0.92, 0.42, 0.45), smoothstep(0.2, 0.9, mo.y));   // tongue below
+      PAINT(mc, open);
+      PAINT(uInk, band(length(mo) - 1.0, 0.09) * 0.9);
+    } else {
+      float line = band(m.y - curve, 0.0042) * (1.0 - aaStep(hw, abs(m.x)));
+      PAINT(uInk, line);
+    }
+    return vec4(col, a);
+  }`;
 function faceShell(head, r, eye, rig, opts = {}) {
-  const g = new THREE.SphereGeometry(r * 1.012, 24, 14, Math.PI / 2 - 0.95, 1.9, 1.0, 1.25);
-  const open = faceTexture(eye, false, opts), shut = faceTexture(eye, true, opts);
-  const mat = atmos(new THREE.MeshToonMaterial({ map: open, gradientMap: TOON_RAMP, transparent: true, alphaTest: 0.35, depthWrite: false }));
+  const g = new THREE.SphereGeometry(r * 1.012, 32, 20, Math.PI / 2 - 0.95, 1.9, 1.0, 1.25);
+  const px = 1.9 / 256, py = 1.25 / 160;   // the old painted layout, in pixels, converted to angles
+  const u = {
+    uEye: { value: new THREE.Color(eye) }, uInk: { value: new THREE.Color(opts.ink || 0x2a1a24) }, uBrow: { value: new THREE.Color(opts.brow || opts.ink || 0x2a1a24) },
+    uShape: { value: new THREE.Vector4((opts.sep ?? 54) * px, (opts.ew ?? 19) * px, (opts.eh ?? 25) * py, opts.blush === false ? 0 : 1) },
+    uLids: { value: new THREE.Vector4(0, 0, 0, opts.fierce ? 1 : 0) },
+    uMouth: { value: new THREE.Vector4(0, opts.smile === false ? 0 : 0.7, 0.062, 0) },
+    uGaze: { value: new THREE.Vector2() },
+  };
+  const mat = atmos(new THREE.MeshToonMaterial({ gradientMap: TOON_RAMP, transparent: true, depthWrite: false, alphaTest: 0.02 }), {
+    uniforms: u,
+    vHead: 'varying vec3 vFacePos;', vEnd: 'vFacePos = position;',
+    fHead: FACE_GLSL, fColor: 'vec4 _face = drawFace(); diffuseColor = vec4(_face.rgb, _face.a * diffuseColor.a); if (diffuseColor.a < 0.02) discard;',
+  });
   const m = new THREE.Mesh(g, mat); m.renderOrder = 3; head.add(m);
-  rig.face = { mat, open, shut, next: 1 + Math.random() * 4, t: 0 };
+  rig.face = { mat, u, base: { smile: opts.smile === false ? 0 : 0.7, fierce: opts.fierce ? 1 : 0 },
+    next: 1 + Math.random() * 4, bl: 0, blT: -1, dbl: false, gaze: new THREE.Vector2(), gazeTo: new THREE.Vector2(), gazeT: 0,
+    talk: 0, hurt: 0, fierce: 0, joy: 0, cur: { open: 0, smile: opts.smile === false ? 0 : 0.7, squint: 0, happy: 0, fierce: opts.fierce ? 1 : 0, raise: 0 } };
   return m;
 }
+// all the face's motion: blinks (sometimes twice), small glances, talking, and moods easing in and out
 function blink(R, dt) {
-  const f = R.face; if (!f) return;
+  const f = R.face; if (!f || dt <= 0) return;
+  const L = f.u.uLids.value, Mo = f.u.uMouth.value;
   f.next -= dt;
-  if (f.next < 0) { f.mat.map = f.shut; f.t = 0.12; f.next = 2 + Math.random() * 4; }
-  if (f.t > 0) { f.t -= dt; if (f.t <= 0) f.mat.map = f.open; }
+  if (f.next < 0 && f.blT < 0) { f.blT = 0; f.next = 2 + Math.random() * 4.5; f.dbl = Math.random() < 0.15; }
+  if (f.blT >= 0) {
+    f.blT += dt; const k = f.blT / 0.16;
+    f.bl = k < 0.45 ? k / 0.45 : k < 0.6 ? 1 : Math.max(0, 1 - (k - 0.6) / 0.4);
+    if (k >= 1) { f.bl = 0; f.blT = -1; if (f.dbl) { f.dbl = false; f.next = 0.1; } }
+  }
+  f.gazeT -= dt;
+  if (f.gazeT <= 0) { f.gazeT = 0.7 + Math.random() * 2.6; f.gazeTo.set((Math.random() - 0.5) * 1.1, (Math.random() - 0.5) * 0.5); if (Math.random() < 0.45) f.gazeTo.set(0, 0); }
+  f.gaze.lerp(f.gazeTo, Math.min(1, dt * 18));
+  f.u.uGaze.value.copy(f.gaze);
+  // moods
+  f.talk = Math.max(0, f.talk - dt); f.hurt = Math.max(0, f.hurt - dt); f.fierce = Math.max(0, f.fierce - dt);
+  const hurt = f.hurt > 0 ? 1 : 0, fierce = Math.max(f.base.fierce, f.fierce > 0 ? 1 : 0), joy = f.joy || 0;
+  const talkOpen = f.talk > 0 ? Math.max(0, Math.sin(f.talk * 17) * 0.5 + Math.sin(f.talk * 7.3) * 0.35 + 0.15) : 0;
+  const want = {
+    open: Math.max(talkOpen, hurt * 0.55, fierce * (f.fierce > 0 ? 0.3 : 0), joy * 0.4),
+    smile: hurt ? -0.9 : fierce && f.fierce > 0 ? -0.3 : f.base.smile + joy * 0.5,
+    squint: hurt * 0.75 + joy * 0.3, happy: 0, fierce: hurt ? 0.6 : fierce, raise: joy * 0.5 - hurt * 0.2,
+  };
+  const c = f.cur, k = Math.min(1, dt * 12);
+  for (const key in want) c[key] += (want[key] - c[key]) * (key === 'open' ? Math.min(1, dt * 22) : k);
+  L.set(Math.max(f.bl, hurt * 0.35, c.happy * 0.85), c.squint, c.happy > 0.4 ? 1 : c.happy * 2.5, c.fierce);
+  Mo.set(c.open, c.smile, 0.07, c.raise);
 }
 function headGeo(r, chin = 0.25) {
   const g = new THREE.SphereGeometry(r, 22, 16); const p = g.attributes.position;
@@ -430,7 +514,7 @@ function updateFolk(dt, t, player) {
         else { f.R.armL.rotation.x = f.R.armR.rotation.x = -1.1; f.R.foreL.rotation.x = f.R.foreR.rotation.x = -1.2; f.R.torso.rotation.x = 0.4; }
         if (f.gesture <= 0) f.R.armR.rotation.z = 0.08;
       }
-      if (near && f.gesture <= 0 && !f.greeted && !f.leading) { f.greeted = true; f.gesture = 1.6; f.gestureKind = 0; }
+      if (near && f.gesture <= 0 && !f.greeted && !f.leading) { f.greeted = true; f.gesture = 1.6; f.gestureKind = 0; if (f.R.face) f.R.face.talk = 1.3; }
       if (!near && d2 > 30 * 30) f.greeted = false;
     }
     f.R.root.rotation.y = f.yaw;

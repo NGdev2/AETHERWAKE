@@ -156,7 +156,9 @@ function updatePlayer(dt, t) {
     else P.vel.y += (-2.6 - P.vel.y) * Math.min(1, dt * 2.5);
     P.st -= dt * (draft ? 0 : 7);
     if (P.st <= 0 || !input.keys.has('Space')) { P.gliding = false; if (P.st <= 0) P.stamLock = 1.2; }
+    if (P.R.face) P.R.face.joy = Math.min(1, (P.R.face.joy || 0) + dt * 2);
   } else P.vel.y -= 26 * dt;
+  if (!P.gliding && P.R.face && P.R.face.joy) P.R.face.joy = Math.max(0, P.R.face.joy - dt * 2);
   P.pos.addScaledVector(P.vel, dt);
   const LIM = DIM === 'bliss' ? BHALF - 24 : DIM === 'limbo' ? LHALF - 10 : DIM === 'vault' ? 62 : HALF - 30;
   P.pos.x = clamp(P.pos.x, -LIM, LIM); P.pos.z = clamp(P.pos.z, -LIM, LIM);
@@ -259,6 +261,7 @@ function onDodge() {
 function drawStaff() { const R = player.R; if (!R.staffInHand) { holdStaff(R, true); sparks.burst(R.handR.getWorldPosition(new V3()), 12, new THREE.Color(1, 2.4, 3), 2, 0.25, 0.4); } player.combatT = 6; }
 function onAttack() {
   const P = player; if (P.dead || P.swimming || UI.modalOpen() || P.gliding || P.mount) return;
+  if (P.R.face) P.R.face.fierce = 0.9;
   if (P.state === 'attack' && P.t > (P.combo === 2 ? 0.5 : 0.3) && P.combo < 2) P.combo++;
   else if (P.state === 'normal') P.combo = P.comboOpen > 0 ? (P.combo + 1) % 3 : 0;
   else return;
@@ -273,6 +276,7 @@ function onAttack() {
 function onCast() {
   const P = player; if (P.dead || P.swimming || UI.modalOpen() || P.mount) return;
   if (P.state !== 'normal' || P.ap < 18) { if (P.ap < 18) AUDIO.fizzle(); return; }
+  if (P.R.face) P.R.face.fierce = 0.7;
   drawStaff();
   P.ap -= 18; P.state = 'cast'; P.t = 0;
   const f = camForward(); P.yaw = Math.atan2(f.x, f.z);
@@ -553,7 +557,7 @@ function tryPerfect() {
 function hurtPlayer(dmg, src, fall) {
   const P = player; if (P.dead) return;
   if (!fall && P.iframe > 0) { tryPerfect(); return; }
-  P.hp -= dmg; P.lastHurt = clock.elapsed;
+  P.hp -= dmg; P.lastHurt = clock.elapsed; if (P.R.face) P.R.face.hurt = 0.7;
   UI.damageNumber(P.pos.clone().add(new V3(0, 2.2, 0)), dmg, 'me');
   UI.hurt(1); setTimeout(() => UI.hurt(Math.max(0, 1 - P.hp / P.maxHp) * 0.6), 220);
   cam.shake = 0.35; AUDIO.hurt();
@@ -878,7 +882,7 @@ function setupFolkInteractions() {
     INTERACT.push({
       pos: f.pos, r: 2.6, icon: () => f.elder && !save.gifts.includes(f.elder.id) ? 'gift' : 'hand', ok: () => !player.mount,
       act: () => {
-        f.gesture = 2.2;
+        f.gesture = 2.2; if (f.R.face) f.R.face.talk = 2;
         const deliver = f.elder ? save.contracts.find(c => c.type === 'deliver' && c.race === f.elder.race && !c.done) : null;
         if (deliver) { f.gestureKind = 2; contractEvent('deliver', { race: f.elder.race }); UI.emote(f.pos.clone().add(new V3(0, 3, 0)), 'parcel'); AUDIO.accept(); return; }
         if (f.elder && !save.gifts.includes(f.elder.id)) {
