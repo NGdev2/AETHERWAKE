@@ -27,6 +27,11 @@ const ITEMS = {
   aetherdust: { color: 0x8ae8ff, value: 24, crafted: true, use: true }, treat: { color: 0xffc070, value: 16, crafted: true, use: true },
   windcharm: { color: 0xd8f0ff, value: 28, crafted: true, use: true }, prism: { color: 0xffffff, value: 90, crafted: true, use: true },
   sunamber: { color: 0xffb030, value: 45, crafted: true }, heroelixir: { color: 0xffe070, value: 70, crafted: true, use: true },
+  blissbeacon: { color: 0xffe9a8, value: 120, crafted: true, use: true },
+  // found only in the Limbo, after the tornado has killed the golden lily
+  seedhusk: { color: 0xb8a070, value: 0, limbo: true }, embersoil: { color: 0xff5a2a, value: 0, limbo: true }, suntear: { color: 0xffd060, value: 0, limbo: true },
+  sunshard: { color: 0xffe08a, value: 0, limbo: true }, trowel: { color: 0xe8e0cc, value: 0, limbo: true }, rustycan: { color: 0xb86a3a, value: 0, limbo: true },
+  tearcan: { color: 0xffc860, value: 0, limbo: true }, pottedseed: { color: 0xc8783a, value: 0, limbo: true }, sunlamp: { color: 0xfff0a0, value: 0, limbo: true },
 };
 const BUFF = { stam: 0, power: 0, aether: 0, wind: 0, prism: 0 };
 const DRAUGHT_COST = 30;
@@ -36,7 +41,7 @@ const ENEMY_ICON = { shade: 'shade', thorn: 'thorn', moth: 'moth', sentinel: 'se
 const save = {
   gold: 40, renown: 0, up: { vit: 0, might: 0, end: 0, arc: 0 }, inv: Object.fromEntries(Object.keys(ITEMS).map(k => [k, 0])), draught: 2,
   mounts: {}, ws: [], chests: [], gifts: [], hints: [], contracts: [], offers: [], fog: null, day: 0.66, nextId: 1,
-  hoffers: {}, recipes: [], bliss: { hearts: [], pets: [], wisps: 0, visited: false },
+  hoffers: {}, recipes: [], bliss: { hearts: [], pets: [], wisps: 0, visited: false }, limbo: { stuck: false, strain: 0, at: 0, time: 0, since: 0 }, ancient: { runes: [], dials: [0, 0, 0], open: false, entered: false, relics: [] },
 };
 function loadSave() {
   try { const s = JSON.parse(localStorage.getItem('aetherwake.v2') || 'null'); if (s) Object.assign(save, s, { up: { ...save.up, ...s.up }, inv: { ...save.inv, ...s.inv } }); } catch (e) { }
@@ -63,7 +68,7 @@ function spawnPlayer() {
 }
 function respawnPlayer() {
   if (player.mount) dismount(true);
-  const s = DIM === 'bliss' ? BLISS.spawn.clone().add(new V3(rr(-2, 2), 0, 0)) : guild.door.clone().add(new V3(rr(-2, 2), 0, 7));
+  const s = DIM === 'vault' ? VAULT.spawn.clone() : DIM === 'limbo' ? LIMBO.spawn.clone().add(new V3(rr(-2, 2), 0, 0)) : DIM === 'bliss' ? BLISS.spawn.clone().add(new V3(rr(-2, 2), 0, 0)) : guild.door.clone().add(new V3(rr(-2, 2), 0, 7));
   player.pos.set(s.x, getHeight(s.x, s.z), s.z); player.vel.set(0, 0, 0);
   player.hp = player.maxHp; player.ap = player.maxAp; player.st = player.maxSt; player.dead = false; player.state = 'normal';
   player.R.body.rotation.set(0, 0, 0); player.R.body.position.y = player.R.center;
@@ -71,7 +76,7 @@ function respawnPlayer() {
 }
 function camForward(out = new V3()) { return out.set(-Math.sin(cam.yaw), 0, -Math.cos(cam.yaw)); }
 function camRight(out = new V3()) { return out.set(Math.cos(cam.yaw), 0, -Math.sin(cam.yaw)); }
-function inUpdraft(p) { for (const u of (DIM === 'bliss' ? BLISS.updrafts : UPDRAFTS)) if (Math.hypot(p.x - u.x, p.z - u.z) < u.r + 1.5 && p.y < u.top + 4 && p.y > u.bottom - 2) return u; return null; }
+function inUpdraft(p) { for (const u of (DIM === 'bliss' ? BLISS.updrafts : DIM !== 'over' ? [] : UPDRAFTS)) if (Math.hypot(p.x - u.x, p.z - u.z) < u.r + 1.5 && p.y < u.top + 4 && p.y > u.bottom - 2) return u; return null; }
 function moveInput() {
   const mv = new V3(); if (UI.modalOpen()) return mv;
   const k = input.keys, f = camForward(), r = camRight();
@@ -152,7 +157,7 @@ function updatePlayer(dt, t) {
     if (P.st <= 0 || !input.keys.has('Space')) { P.gliding = false; if (P.st <= 0) P.stamLock = 1.2; }
   } else P.vel.y -= 26 * dt;
   P.pos.addScaledVector(P.vel, dt);
-  const LIM = DIM === 'bliss' ? BHALF - 24 : HALF - 30;
+  const LIM = DIM === 'bliss' ? BHALF - 24 : DIM === 'limbo' ? LHALF - 10 : DIM === 'vault' ? 62 : HALF - 30;
   P.pos.x = clamp(P.pos.x, -LIM, LIM); P.pos.z = clamp(P.pos.z, -LIM, LIM);
   resolveCollisions(P.pos, 0.42, P.pos.y);
   const g2 = groundAt(P.pos.x, P.pos.z, P.pos.y);
@@ -307,7 +312,7 @@ function dismount(silent) {
 function summonMount(i) {
   const type = MOUNT_KEYS[i]; const P = player;
   if (!save.mounts[type] || P.dead || UI.modalOpen()) { AUDIO.fizzle(); return; }
-  if (DIM === 'bliss') { AUDIO.fizzle(); UI.toast(type, '✕'); return; } // mounts will not follow you through the portal
+  if (DIM !== 'over') { AUDIO.fizzle(); UI.toast(type, '✕'); return; } // mounts will not follow you through the portal
   if (P.mount) { if (P.mount.type === type) return; dismount(true); }
   let mt = MOUNTS.find(m => m.type === type && m.bonded) || MOUNTS.find(m => m.type === type);
   let at;
@@ -683,7 +688,7 @@ function makeNodeGeo(type) {
 function spawnNodes() {
   const R = mulberry32(4242); const n = new V3();
   for (const [type, def] of Object.entries(ITEMS)) {
-    if (def.herb || def.crafted) continue;
+    if (def.herb || def.crafted || def.limbo) continue;
     const geo = makeNodeGeo(type); let placed = 0, tries = 0;
     while (placed < 28 && tries++ < 9000) {
       const x = (R() - 0.5) * (WORLD - 160), z = (R() - 0.5) * (WORLD - 160);
@@ -777,7 +782,7 @@ function genOffer() {
   for (let tries = 0; tries < 30; tries++) {
     const type = opts[Math.floor(R() * opts.length)]; const id = save.nextId++;
     if (type === 'gather') {
-      const keys = Object.keys(ITEMS).filter(k => !ITEMS[k].herb && !ITEMS[k].crafted); const item = keys[Math.floor(R() * keys.length)]; const count = 3 + Math.floor(R() * (3 + ri));
+      const keys = Object.keys(ITEMS).filter(k => !ITEMS[k].herb && !ITEMS[k].crafted && !ITEMS[k].limbo); const item = keys[Math.floor(R() * keys.length)]; const count = 3 + Math.floor(R() * (3 + ri));
       if (save.offers.some(o => o.type === 'gather' && o.item === item)) continue;
       return { id, type, item, count, progress: 0, gold: 30 + count * 14, renown: 1 };
     }
@@ -925,7 +930,7 @@ function fogAt(x, z) { const i = Math.floor((x + HALF) / WORLD * FOG_N), j = Mat
 let currentInteract = null, holdT = 0;
 function updateInteract(dt) {
   let best = null, bd = 1e9;
-  if (!player.dead && player.state !== 'dodge') for (const it of (DIM === 'bliss' ? BLISS.interact : INTERACT)) { if (!it.ok()) continue; const d = it.pos.distanceTo(player.pos); if (d < it.r && d < bd) { bd = d; best = it; } }
+  if (!player.dead && player.state !== 'dodge') for (const it of (DIM === 'bliss' ? BLISS.interact : DIM === 'limbo' ? LIMBO.interact : DIM === 'vault' ? VAULT.interact : INTERACT)) { if (!it.ok()) continue; const d = it.pos.distanceTo(player.pos); if (d < it.r && d < bd) { bd = d; best = it; } }
   currentInteract = best;
   let icon = best ? (typeof best.icon === 'function' ? best.icon() : best.icon) : null;
   if (!best && player.mount) icon = 'dismount';

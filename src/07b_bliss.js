@@ -11,7 +11,7 @@ const BLISS = {
 };
 const BHEART = new V2(0, -70), BSPAWN = new V2(0, 220), BRIBS = new V2(-200, 60), BGROVE = new V2(190, -110);
 const N_HEARTS = 12;
-function activeScene() { return DIM === 'bliss' ? BLISS.scene : scene; }
+function activeScene() { return DIM === 'bliss' ? BLISS.scene : DIM === 'limbo' ? LIMBO.scene : DIM === 'vault' ? VAULT.scene : scene; }
 function blissRegionAt(x, z) {
   if (Math.hypot(x - BHEART.x, z - BHEART.y) < 90) return 'blissHeart';
   if (Math.hypot(x - BRIBS.x, z - BRIBS.y) < 75) return 'blissRibs';
@@ -183,9 +183,9 @@ function refreshBlissEnv() {
 // ---------- portals (shared by both worlds) ----------
 function portalMat(inverse) {
   return new THREE.ShaderMaterial({
-    uniforms: { uTime: U.uTime, uInv: { value: inverse ? 1 : 0 } }, transparent: true, side: THREE.DoubleSide, depthWrite: false,
+    uniforms: { uTime: U.uTime, uInv: { value: inverse ? 1 : 0 }, uStrain: RIFT_U }, transparent: true, side: THREE.DoubleSide, depthWrite: false,
     vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
-    fragmentShader: `uniform float uTime; uniform float uInv; varying vec2 vUv; ${GLSL_NOISE}
+    fragmentShader: `uniform float uTime; uniform float uInv; uniform float uStrain; varying vec2 vUv; ${GLSL_NOISE}
       void main(){
         vec2 c = vUv - 0.5; float r = length(c)*2.; float a = atan(c.y, c.x);
         float sw = aw_fbm(vec2(a*1.5 + r*4. - uTime*0.9, r*3. - uTime*0.4));
@@ -195,6 +195,9 @@ function portalMat(inverse) {
         dead += hue * smoothstep(0.78, 0.98, r) * bands * 1.2;
         vec3 alive = hue*2.0*(0.45 + bands) + vec3(0.8)*(1.0 - r);
         vec3 col = mix(dead, alive, uInv);
+        float rs = smoothstep(0.35, 0.95, uStrain);                     // the rift is straining: the vortex bleeds red
+        vec3 blood = vec3(1.8, 0.18, 0.08) * (0.4 + bands + sw*0.5) + vec3(0.4,0.,0.)*(1.0 - r);
+        col = mix(col, blood, rs * (0.5 + 0.5*sin(uTime*(2.0 + rs*6.0) + r*8.0)) * 0.85);
         float alpha = smoothstep(1.0, 0.9, r) * (0.78 + 0.22*bands);
         gl_FragColor = vec4(col, alpha);
       }`,
@@ -252,10 +255,13 @@ function checkPortalCross(P, to) {
   if (Math.abs(dn) < 0.9 && lat < 3.6 && dy > -6.2 && dy < 4.5) crossPortal(to);
 }
 function crossPortal(to) {
-  if (BLISS.transit || player.dead) return;
+  if (BLISS.transit || player.dead || DIM === 'limbo' || DIM === 'vault') return;
   BLISS.transit = true;
   if (player.mount) dismount(true);
-  UI.closeModals(true); UI.flash(1, 0.5); AUDIO.portal(); cam.shake = 0.35; cam.fovKick = 14;
+  to = strainRift(to);
+  UI.closeModals(true); AUDIO.portal(); cam.shake = 0.35; cam.fovKick = 14;
+  if (to === 'limbo') { UI.flash(1, 0.5, '#a00c06'); cam.shake = 1; setTimeout(() => { fallIntoLimbo(false); BLISS.transit = false; }, 560); return; }
+  UI.flash(1, 0.5);
   setTimeout(() => {
     setDimension(to);
     const at = to === 'bliss' ? BLISS.spawn : BLISS.overExit;
@@ -274,14 +280,17 @@ function crossPortal(to) {
 function setDimension(to) {
   if (DIM === to) return;
   sparks.n = 0; smoke.n = 0; sparks.update(0); smoke.update(0);
-  DIM = to; COLL = to === 'bliss' ? COLL_BLISS : COLL_OVER;
+  const from = DIM;
+  DIM = to; COLL = to === 'bliss' ? COLL_BLISS : to === 'limbo' ? COLL_LIMBO : to === 'vault' ? COLL_VAULT : COLL_OVER;
   const S = activeScene(); S.add(player.R.root); S.add(camera);
   for (const b of BOLTS) b.m.removeFromParent(); BOLTS.length = 0;
-  if (to === 'bliss') { sparks = BLISS.sparks; smoke = BLISS.smoke; } else { sparks = BLISS.oSparks; smoke = BLISS.oSmoke; }
+  if (to === 'bliss') { sparks = BLISS.sparks; smoke = BLISS.smoke; } else if (to === 'limbo') { sparks = LIMBO.sparks; smoke = LIMBO.smoke; } else if (to === 'vault') { sparks = VAULT.sparks; smoke = VAULT.smoke; } else { sparks = BLISS.oSparks; smoke = BLISS.oSmoke; }
+  if (LIMBO.hud && to !== 'limbo') LIMBO.hud.style.display = 'none';
   for (const e of ENEMIES) UI.enemyBar(e, false);
   currentInteract = null;
   AUDIO.setMood(to);
-  if (to === 'over') { refreshEnv(); for (const a of BLISS.animals) if (a.friend > 0) { a.friend = 0; a.pos.copy(a.home); } } // companions stay home
+  if (to === 'over') refreshEnv();
+  if (from === 'bliss') for (const a of BLISS.animals) if (a.friend > 0) { a.friend = 0; a.pos.copy(a.home); } // companions stay home
 }
 
 // ---------- the overworld side: the Portal of Despair ----------
@@ -560,7 +569,7 @@ function completeBliss(instant) {
   if (instant) { c.scale.setScalar(1); blissBloomStep(BHEART.x, BHEART.y, 75); return; }
   BLISS.blooms.push({ x: BHEART.x, z: BHEART.y, R: 75, t: 0, acc: 0 });
   let t = 0; DYN_ONCE.push((dt) => { t += dt; c.scale.setScalar(Math.max(0.01, sstep(0, 1, t / 4))); return t < 4; });
-  setTimeout(() => { save.gold += 300; save.renown += 5; UI.toast('coin', '+300'); UI.toast('renown', '+5'); UI.seal('rank'); AUDIO.rankUp(); writeSave(); }, 2500);
+  setTimeout(() => { save.gold += 300; save.renown += 5; save.inv.blissbeacon += 3; UI.toast('coin', '+300'); UI.toast('renown', '+5'); UI.toast('blissbeacon', '+3'); UI.seal('rank'); AUDIO.rankUp(); writeSave(); }, 2500);
   sparks.burst(BLISS.heartPos.clone().add(new V3(0, 60, 0)), 400, new THREE.Color(3, 2.6, 3.2), 30, 0.9, 4, 1, 2);
 }
 

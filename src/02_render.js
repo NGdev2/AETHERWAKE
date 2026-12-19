@@ -392,7 +392,7 @@ function fsPass(mat, target) { fsMesh.material = mat; renderer.setRenderTarget(t
 const _sunW = new V3(), _sunP = new V3();
 function renderFrame() {
   renderer.setRenderTarget(rtScene);
-  renderer.render(DIM === 'bliss' ? BLISS.scene : scene, camera);
+  renderer.render(activeScene(), camera);
   prefilterMat.uniforms.tSrc.value = rtScene.texture;
   prefilterMat.uniforms.uTexel.value.set(1 / rtScene.width, 1 / rtScene.height);
   fsPass(prefilterMat, mips[0]);
@@ -413,7 +413,7 @@ function renderFrame() {
   compMat.uniforms.uUnder.value = under ? 1 : 0;
   compMat.uniforms.tScene.value = rtScene.texture; compMat.uniforms.tBloom.value = ups[0].texture; compMat.uniforms.tBright.value = mips[1].texture;
   compMat.uniforms.uExposure.value = DAY.exposure * 0.95;
-  compMat.uniforms.uSat.value = DIM === 'bliss' ? 0.78 : 1.2;
+  compMat.uniforms.uSat.value = DIM === 'bliss' ? 0.78 : DIM === 'limbo' ? 1.05 : DIM === 'vault' ? 1.1 : 1.2;
   compMat.uniforms.uAspect.value = viewW() / viewH();
   fsPass(compMat, null);
 }

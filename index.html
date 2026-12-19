@@ -152,6 +152,15 @@ button.cell:hover,button.cell:focus-visible{background:#d8b46a1c;outline:1px sol
 
 #hurt{background:radial-gradient(ellipse at center,transparent 45%,#a0102a 130%);opacity:0;transition:opacity .5s}
 #flash{background:#fff;opacity:0;transition:opacity .6s}
+#limboHud{position:absolute;top:58px;left:50%;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:4px;color:#ff5a40;font-family:var(--display);letter-spacing:.2em;font-size:15px;text-shadow:0 0 12px #ff2a1a88;animation:limboP 3.2s ease-in-out infinite}
+#limboHud .ic{width:34px;height:34px}
+#limboHud .lrow{display:flex;align-items:center;gap:8px}
+#limboHud .storm{font-size:13px;color:#ffb09a;opacity:.85}
+#limboHud .storm .ic{width:24px;height:24px}
+#limboHud .storm.soon,#limboHud .storm.storm{color:#ff3a1a;opacity:1;animation:limboBlink .6s ease-in-out infinite}
+@keyframes limboBlink{50%{opacity:.45}}
+#limboHud .storm.calm{color:#ffe0a0}
+@keyframes limboP{50%{opacity:.55;transform:translateX(-50%) scale(.96)}}
 #perfect{background:radial-gradient(ellipse at center,transparent 30%,#86e6ff55 120%);opacity:0;transition:opacity .4s}
 
 /* ---------- modals ---------- */
@@ -505,13 +514,15 @@ let terrainColors, terrainGlow;
 
 function getHeight(x, z) {
   if (DIM === 'bliss') return blissHeightAt(x, z);
+  if (DIM === 'limbo') return limboHeightAt(x, z);
+  if (DIM === 'vault') return vaultFloorAt(x, z);
   const gx = clamp((x + HALF) / CELL, 0, SEG - 0.0001), gz = clamp((z + HALF) / CELL, 0, SEG - 0.0001);
   const ix = Math.floor(gx), iz = Math.floor(gz), fx = gx - ix, fz = gz - iz;
   const i = iz * NV + ix;
   return lerp(lerp(HEIGHTS[i], HEIGHTS[i + 1], fx), lerp(HEIGHTS[i + NV], HEIGHTS[i + NV + 1], fx), fz);
 }
 function lavaAt(x, z) {
-  if (!terrainGlow || DIM === 'bliss') return 0;
+  if (!terrainGlow || DIM !== 'over') return 0;
   const ix = Math.round(clamp((x + HALF) / CELL, 0, SEG)), iz = Math.round(clamp((z + HALF) / CELL, 0, SEG));
   return terrainGlow[iz * NV + ix];
 }
@@ -599,10 +610,12 @@ function generateColors(onProgress) {
 const REGIONS = {
   village: 'Hearthmere', tree: 'The Lumen Tree', meadow: 'The Verdant Reach', autumn: 'Emberwood', marsh: 'Gloamfen',
   frost: 'Frostspire Heights', coast: 'The Sunken Shore', desert: 'Sunscorch Dunes', volcanic: 'Cinderreach', bloom: 'Petalfall Vale', lagoon: 'The Azure Lagoon',
-  portal: 'The Portal of Despair', bliss: 'The Blissless', blissHeart: 'The Withered Heart', blissRibs: 'The Ribs of the Old Whale', blissGrove: 'The Pale Grove',
+  portal: 'The Portal of Despair', bliss: 'The Blissless', blissHeart: 'The Withered Heart', blissRibs: 'The Ribs of the Old Whale', blissGrove: 'The Pale Grove', limbo: 'The Dimensional Limbo', vault: 'The Vault of the First Makers',
 };
 function regionAt(x, z) {
   if (DIM === 'bliss') return blissRegionAt(x, z);
+  if (DIM === 'limbo') return 'limbo';
+  if (DIM === 'vault') return 'vault';
   if (PORTAL_POS && Math.hypot(x - PORTAL_POS.x, z - PORTAL_POS.z) < 80) return 'portal';
   if (Math.hypot(x - VILLAGE.x, z - VILLAGE.y) < 120) return 'village';
   if (Math.hypot(x - TREE_POS.x, z - TREE_POS.y) < 95) return 'tree';
@@ -1127,7 +1140,7 @@ function fsPass(mat, target) { fsMesh.material = mat; renderer.setRenderTarget(t
 const _sunW = new V3(), _sunP = new V3();
 function renderFrame() {
   renderer.setRenderTarget(rtScene);
-  renderer.render(DIM === 'bliss' ? BLISS.scene : scene, camera);
+  renderer.render(activeScene(), camera);
   prefilterMat.uniforms.tSrc.value = rtScene.texture;
   prefilterMat.uniforms.uTexel.value.set(1 / rtScene.width, 1 / rtScene.height);
   fsPass(prefilterMat, mips[0]);
@@ -1148,7 +1161,7 @@ function renderFrame() {
   compMat.uniforms.uUnder.value = under ? 1 : 0;
   compMat.uniforms.tScene.value = rtScene.texture; compMat.uniforms.tBloom.value = ups[0].texture; compMat.uniforms.tBright.value = mips[1].texture;
   compMat.uniforms.uExposure.value = DAY.exposure * 0.95;
-  compMat.uniforms.uSat.value = DIM === 'bliss' ? 0.78 : 1.2;
+  compMat.uniforms.uSat.value = DIM === 'bliss' ? 0.78 : DIM === 'limbo' ? 1.05 : DIM === 'vault' ? 1.1 : 1.2;
   compMat.uniforms.uAspect.value = viewW() / viewH();
   fsPass(compMat, null);
 }
@@ -2816,11 +2829,11 @@ function updateFolk(dt, t, player) {
       if (f.R.skirt) f.R.skirt.rotation.x = -1.2;
       blink(f.R, dt); animateHair(f.R, dt, 0, t);
     } else {
-      if (near) { f.target = null; const want = Math.atan2(player.pos.x - f.pos.x, player.pos.z - f.pos.z); f.yaw += angDiff(f.yaw, want) * Math.min(1, dt * 3); }
+      if (near && !f.leading) { f.target = null; const want = Math.atan2(player.pos.x - f.pos.x, player.pos.z - f.pos.z); f.yaw += angDiff(f.yaw, want) * Math.min(1, dt * 3); }
       else if (f.target) {
         const dx = f.target.x - f.pos.x, dz = f.target.z - f.pos.z, d = Math.hypot(dx, dz);
         if (d < 0.5) { f.target = null; f.wait = rr(2, 7); }
-        else { const want = Math.atan2(dx, dz); f.yaw += angDiff(f.yaw, want) * Math.min(1, dt * 4); f.pos.x += Math.sin(f.yaw) * 1.3 * dt; f.pos.z += Math.cos(f.yaw) * 1.3 * dt; move = 0.5; resolveCollisions(f.pos, 0.4, f.pos.y); }
+        else { const want = Math.atan2(dx, dz); f.yaw += angDiff(f.yaw, want) * Math.min(1, dt * 4); const sp = f.speed || 1.3; f.pos.x += Math.sin(f.yaw) * sp * dt; f.pos.z += Math.cos(f.yaw) * sp * dt; move = f.speed ? Math.min(1, f.speed / 7) : 0.5; resolveCollisions(f.pos, 0.4, f.pos.y); }
       } else if ((f.wait -= dt) < 0 && f.wander > 0) f.target = new V3(f.home.x + rr(-f.wander, f.wander), 0, f.home.z + rr(-f.wander, f.wander));
       f.pos.y = groundAt(f.pos.x, f.pos.z, f.pos.y + 0.5);
       animateRig(f.R, dt, move, t, f.gesture > 0 ? { armsBusy: true } : {});
@@ -2832,11 +2845,11 @@ function updateFolk(dt, t, player) {
         else { f.R.armL.rotation.x = f.R.armR.rotation.x = -1.1; f.R.foreL.rotation.x = f.R.foreR.rotation.x = -1.2; f.R.torso.rotation.x = 0.4; }
         if (f.gesture <= 0) f.R.armR.rotation.z = 0.08;
       }
-      if (near && f.gesture <= 0 && !f.greeted) { f.greeted = true; f.gesture = 1.6; f.gestureKind = 0; }
+      if (near && f.gesture <= 0 && !f.greeted && !f.leading) { f.greeted = true; f.gesture = 1.6; f.gestureKind = 0; }
       if (!near && d2 > 30 * 30) f.greeted = false;
     }
     f.R.root.rotation.y = f.yaw;
-    if (near) { const want = angDiff(f.yaw, Math.atan2(player.pos.x - f.pos.x, player.pos.z - f.pos.z)); f.R.head.rotation.y = clamp(want, -0.9, 0.9); }
+    if (near && !f.leading) { const want = angDiff(f.yaw, Math.atan2(player.pos.x - f.pos.x, player.pos.z - f.pos.z)); f.R.head.rotation.y = clamp(want, -0.9, 0.9); }
   }
 }
 
@@ -3229,6 +3242,11 @@ const ITEMS = {
   aetherdust: { color: 0x8ae8ff, value: 24, crafted: true, use: true }, treat: { color: 0xffc070, value: 16, crafted: true, use: true },
   windcharm: { color: 0xd8f0ff, value: 28, crafted: true, use: true }, prism: { color: 0xffffff, value: 90, crafted: true, use: true },
   sunamber: { color: 0xffb030, value: 45, crafted: true }, heroelixir: { color: 0xffe070, value: 70, crafted: true, use: true },
+  blissbeacon: { color: 0xffe9a8, value: 120, crafted: true, use: true },
+  // found only in the Limbo, after the tornado has killed the golden lily
+  seedhusk: { color: 0xb8a070, value: 0, limbo: true }, embersoil: { color: 0xff5a2a, value: 0, limbo: true }, suntear: { color: 0xffd060, value: 0, limbo: true },
+  sunshard: { color: 0xffe08a, value: 0, limbo: true }, trowel: { color: 0xe8e0cc, value: 0, limbo: true }, rustycan: { color: 0xb86a3a, value: 0, limbo: true },
+  tearcan: { color: 0xffc860, value: 0, limbo: true }, pottedseed: { color: 0xc8783a, value: 0, limbo: true }, sunlamp: { color: 0xfff0a0, value: 0, limbo: true },
 };
 const BUFF = { stam: 0, power: 0, aether: 0, wind: 0, prism: 0 };
 const DRAUGHT_COST = 30;
@@ -3238,7 +3256,7 @@ const ENEMY_ICON = { shade: 'shade', thorn: 'thorn', moth: 'moth', sentinel: 'se
 const save = {
   gold: 40, renown: 0, up: { vit: 0, might: 0, end: 0, arc: 0 }, inv: Object.fromEntries(Object.keys(ITEMS).map(k => [k, 0])), draught: 2,
   mounts: {}, ws: [], chests: [], gifts: [], hints: [], contracts: [], offers: [], fog: null, day: 0.66, nextId: 1,
-  hoffers: {}, recipes: [], bliss: { hearts: [], pets: [], wisps: 0, visited: false },
+  hoffers: {}, recipes: [], bliss: { hearts: [], pets: [], wisps: 0, visited: false }, limbo: { stuck: false, strain: 0, at: 0, time: 0, since: 0 }, ancient: { runes: [], dials: [0, 0, 0], open: false, entered: false, relics: [] },
 };
 function loadSave() {
   try { const s = JSON.parse(localStorage.getItem('aetherwake.v2') || 'null'); if (s) Object.assign(save, s, { up: { ...save.up, ...s.up }, inv: { ...save.inv, ...s.inv } }); } catch (e) { }
@@ -3265,7 +3283,7 @@ function spawnPlayer() {
 }
 function respawnPlayer() {
   if (player.mount) dismount(true);
-  const s = DIM === 'bliss' ? BLISS.spawn.clone().add(new V3(rr(-2, 2), 0, 0)) : guild.door.clone().add(new V3(rr(-2, 2), 0, 7));
+  const s = DIM === 'vault' ? VAULT.spawn.clone() : DIM === 'limbo' ? LIMBO.spawn.clone().add(new V3(rr(-2, 2), 0, 0)) : DIM === 'bliss' ? BLISS.spawn.clone().add(new V3(rr(-2, 2), 0, 0)) : guild.door.clone().add(new V3(rr(-2, 2), 0, 7));
   player.pos.set(s.x, getHeight(s.x, s.z), s.z); player.vel.set(0, 0, 0);
   player.hp = player.maxHp; player.ap = player.maxAp; player.st = player.maxSt; player.dead = false; player.state = 'normal';
   player.R.body.rotation.set(0, 0, 0); player.R.body.position.y = player.R.center;
@@ -3273,7 +3291,7 @@ function respawnPlayer() {
 }
 function camForward(out = new V3()) { return out.set(-Math.sin(cam.yaw), 0, -Math.cos(cam.yaw)); }
 function camRight(out = new V3()) { return out.set(Math.cos(cam.yaw), 0, -Math.sin(cam.yaw)); }
-function inUpdraft(p) { for (const u of (DIM === 'bliss' ? BLISS.updrafts : UPDRAFTS)) if (Math.hypot(p.x - u.x, p.z - u.z) < u.r + 1.5 && p.y < u.top + 4 && p.y > u.bottom - 2) return u; return null; }
+function inUpdraft(p) { for (const u of (DIM === 'bliss' ? BLISS.updrafts : DIM !== 'over' ? [] : UPDRAFTS)) if (Math.hypot(p.x - u.x, p.z - u.z) < u.r + 1.5 && p.y < u.top + 4 && p.y > u.bottom - 2) return u; return null; }
 function moveInput() {
   const mv = new V3(); if (UI.modalOpen()) return mv;
   const k = input.keys, f = camForward(), r = camRight();
@@ -3354,7 +3372,7 @@ function updatePlayer(dt, t) {
     if (P.st <= 0 || !input.keys.has('Space')) { P.gliding = false; if (P.st <= 0) P.stamLock = 1.2; }
   } else P.vel.y -= 26 * dt;
   P.pos.addScaledVector(P.vel, dt);
-  const LIM = DIM === 'bliss' ? BHALF - 24 : HALF - 30;
+  const LIM = DIM === 'bliss' ? BHALF - 24 : DIM === 'limbo' ? LHALF - 10 : DIM === 'vault' ? 62 : HALF - 30;
   P.pos.x = clamp(P.pos.x, -LIM, LIM); P.pos.z = clamp(P.pos.z, -LIM, LIM);
   resolveCollisions(P.pos, 0.42, P.pos.y);
   const g2 = groundAt(P.pos.x, P.pos.z, P.pos.y);
@@ -3509,7 +3527,7 @@ function dismount(silent) {
 function summonMount(i) {
   const type = MOUNT_KEYS[i]; const P = player;
   if (!save.mounts[type] || P.dead || UI.modalOpen()) { AUDIO.fizzle(); return; }
-  if (DIM === 'bliss') { AUDIO.fizzle(); UI.toast(type, '✕'); return; } // mounts will not follow you through the portal
+  if (DIM !== 'over') { AUDIO.fizzle(); UI.toast(type, '✕'); return; } // mounts will not follow you through the portal
   if (P.mount) { if (P.mount.type === type) return; dismount(true); }
   let mt = MOUNTS.find(m => m.type === type && m.bonded) || MOUNTS.find(m => m.type === type);
   let at;
@@ -3885,7 +3903,7 @@ function makeNodeGeo(type) {
 function spawnNodes() {
   const R = mulberry32(4242); const n = new V3();
   for (const [type, def] of Object.entries(ITEMS)) {
-    if (def.herb || def.crafted) continue;
+    if (def.herb || def.crafted || def.limbo) continue;
     const geo = makeNodeGeo(type); let placed = 0, tries = 0;
     while (placed < 28 && tries++ < 9000) {
       const x = (R() - 0.5) * (WORLD - 160), z = (R() - 0.5) * (WORLD - 160);
@@ -3979,7 +3997,7 @@ function genOffer() {
   for (let tries = 0; tries < 30; tries++) {
     const type = opts[Math.floor(R() * opts.length)]; const id = save.nextId++;
     if (type === 'gather') {
-      const keys = Object.keys(ITEMS).filter(k => !ITEMS[k].herb && !ITEMS[k].crafted); const item = keys[Math.floor(R() * keys.length)]; const count = 3 + Math.floor(R() * (3 + ri));
+      const keys = Object.keys(ITEMS).filter(k => !ITEMS[k].herb && !ITEMS[k].crafted && !ITEMS[k].limbo); const item = keys[Math.floor(R() * keys.length)]; const count = 3 + Math.floor(R() * (3 + ri));
       if (save.offers.some(o => o.type === 'gather' && o.item === item)) continue;
       return { id, type, item, count, progress: 0, gold: 30 + count * 14, renown: 1 };
     }
@@ -4127,7 +4145,7 @@ function fogAt(x, z) { const i = Math.floor((x + HALF) / WORLD * FOG_N), j = Mat
 let currentInteract = null, holdT = 0;
 function updateInteract(dt) {
   let best = null, bd = 1e9;
-  if (!player.dead && player.state !== 'dodge') for (const it of (DIM === 'bliss' ? BLISS.interact : INTERACT)) { if (!it.ok()) continue; const d = it.pos.distanceTo(player.pos); if (d < it.r && d < bd) { bd = d; best = it; } }
+  if (!player.dead && player.state !== 'dodge') for (const it of (DIM === 'bliss' ? BLISS.interact : DIM === 'limbo' ? LIMBO.interact : DIM === 'vault' ? VAULT.interact : INTERACT)) { if (!it.ok()) continue; const d = it.pos.distanceTo(player.pos); if (d < it.r && d < bd) { bd = d; best = it; } }
   currentInteract = best;
   let icon = best ? (typeof best.icon === 'function' ? best.icon() : best.icon) : null;
   if (!best && player.mount) icon = 'dismount';
@@ -4189,6 +4207,24 @@ const ICONS = {
   deliver: S(`<path d="M8 16 L24 8 L40 16 V34 L24 42 L8 34 Z"/><path d="M8 16 L24 24 L40 16 M24 24 V42"/>`),
   guild: S(`${[0, 45, 90, 135, 180, 225, 270, 315].map((a, i) => `<path d="M24 24 L${i % 2 ? 26.5 : 27.5} 24 L24 ${i % 2 ? 12 : 3} L${i % 2 ? 21.5 : 20.5} 24Z" transform="rotate(${a} 24 24)" fill="currentColor" fill-opacity="${i % 2 ? .4 : .9}" stroke="none"/>`).join('')}<circle cx="24" cy="24" r="5" fill="#0a0e1c"/><circle cx="24" cy="24" r="5"/>`),
   check: S(`<path d="M10 25 L20 35 L40 12" stroke-width="4"/>`),
+  infinity: S(`<path d="M24 24 C18 15 8 15 8 24 C8 33 18 33 24 24 C30 15 40 15 40 24 C40 33 30 33 24 24Z" stroke-width="3"/>`),
+  tornado: S(`<path d="M6 8 H42 M10 16 H38 M14 24 H32 M17 32 H29 M20 40 H25"/><path d="M42 8 C40 12 36 14 38 16 M32 24 C30 28 26 30 29 32" />`),
+  hourglass: S(`<path d="M12 4 H36 M12 44 H36 M15 4 C15 16 24 20 24 24 C24 28 15 32 15 44 M33 4 C33 16 24 20 24 24 C24 28 33 32 33 44"/><path d="M18 40 L24 34 L30 40Z" fill="currentColor"/>`),
+  trowel: S(`<path d="M22 6 L26 6 L26 18 L24 20 L22 18Z" fill="currentColor" fill-opacity=".3"/><path d="M14 22 H34 L30 38 L24 44 L18 38Z" fill="currentColor" fill-opacity=".25"/><path d="M24 22 V40"/>`),
+  rustycan: S(`<path d="M12 18 H32 V40 H12Z" fill="currentColor" fill-opacity=".2"/><path d="M32 22 L42 14 M32 34 C40 34 40 22 32 22 M16 18 V12 H28 V18"/>`),
+  tearcan: S(`<path d="M12 18 H32 V40 H12Z" fill="currentColor" fill-opacity=".45"/><path d="M32 22 L42 14 M16 18 V12 H28 V18"/><path d="M42 20 C40 24 44 26 42 30" />`),
+  seedhusk: S(`<path d="M24 6 C34 16 34 32 24 42 C14 32 14 16 24 6Z" fill="currentColor" fill-opacity=".25"/><path d="M24 12 V36"/>`),
+  embersoil: S(`<path d="M6 36 C12 26 36 26 42 36Z" fill="currentColor" fill-opacity=".35"/><path d="M18 22 L20 16 M26 20 L27 12 M32 23 L35 17"/>`),
+  suntear: S(`<path d="M24 6 C30 18 36 24 36 31 a12 12 0 0 1-24 0 C12 24 18 18 24 6Z" fill="currentColor" fill-opacity=".35"/>`),
+  sunshard: S(`<path d="M24 4 L34 20 L28 44 L16 30 Z" fill="currentColor" fill-opacity=".3"/><path d="M24 4 L28 44 M16 30 L34 20"/>`),
+  pottedseed: S(`<path d="M12 26 H36 L32 44 H16Z" fill="currentColor" fill-opacity=".3"/><path d="M24 26 V14 M24 18 C18 12 14 14 14 14 M24 16 C30 10 34 12 34 12"/>`),
+  sunlamp: S(`<circle cx="24" cy="20" r="8" fill="currentColor" fill-opacity=".4"/><path d="M24 4 V8 M24 32 V36 M8 20 H12 M36 20 H40 M13 9 L16 12 M35 9 L32 12 M18 36 H30 L28 44 H20Z"/>`),
+  rune: S(`<path d="M14 44 V10 L24 4 L34 10 V44Z" fill="currentColor" fill-opacity=".2"/><path d="M19 18 L24 14 L29 18 M24 14 V34 M19 30 L24 34 L29 30"/>`),
+  vault: S(`<path d="M6 44 V22 C6 10 42 10 42 22 V44" /><path d="M14 44 V24 C14 16 34 16 34 24 V44" fill="currentColor" fill-opacity=".25"/><path d="M4 44 H44"/>`),
+  gear: S(`<circle cx="24" cy="24" r="10" fill="currentColor" fill-opacity=".2"/><circle cx="24" cy="24" r="4"/><path d="M24 6 V12 M24 36 V42 M6 24 H12 M36 24 H42 M11 11 L15 15 M33 33 L37 37 M37 11 L33 15 M15 33 L11 37"/>`),
+  aegis: S(`<circle cx="24" cy="24" r="9" fill="currentColor" fill-opacity=".4"/><path d="M24 4 V10 M24 38 V44 M4 24 H10 M38 24 H44 M10 10 L14 14 M38 38 L34 34 M38 10 L34 14 M10 38 L14 34"/>`),
+  skyfin: S(`<path d="M24 26 L6 14 L10 28 L20 32Z M24 26 L42 14 L38 28 L28 32Z" fill="currentColor" fill-opacity=".35"/><path d="M24 20 V38"/>`),
+  anchor: S(`<circle cx="24" cy="12" r="5"/><path d="M24 17 V42 M14 24 H34 M8 30 C10 40 18 42 24 42 C30 42 38 40 40 30"/>`),
   lock: S(`<rect x="10" y="22" width="28" height="22" rx="2" fill="currentColor" fill-opacity=".2"/><path d="M16 22 V14 a8 8 0 0 1 16 0 V22"/><circle cx="24" cy="32" r="3" fill="currentColor"/>`),
   cervari: S(`<path d="M18 22 C18 30 21 40 24 42 C27 40 30 30 30 22 C30 16 18 16 18 22Z" fill="currentColor" fill-opacity=".2"/><path d="M19 18 L14 4 M14 10 L8 8 M16 12 L10 14 M29 18 L34 4 M34 10 L40 8 M32 12 L38 14"/><path d="M18 22 L10 20 M30 22 L38 20"/>`),
   mossborn: S(`<path d="M10 28 L14 14 L28 10 L38 18 L40 32 L30 42 L16 40Z" fill="currentColor" fill-opacity=".2"/><circle cx="25" cy="27" r="4" fill="currentColor"/><path d="M14 14 C18 8 30 6 38 18"/>`),
@@ -4224,6 +4260,7 @@ const ICONS = {
   windcharm: S(`<path d="M24 4 V14"/><circle cx="24" cy="18" r="4"/><path d="M24 22 C14 26 10 36 14 44 C22 40 26 32 24 22Z" fill="currentColor" fill-opacity=".25"/><path d="M24 22 C34 26 38 34 36 42 C30 40 26 32 24 22Z" fill="currentColor" fill-opacity=".25"/><path d="M18 36 L22 30 M30 34 L27 29"/>`),
   prism: S(`<path d="M24 6 L40 36 H8 Z" fill="currentColor" fill-opacity=".25"/><path d="M2 22 L18 26"/><path d="M30 24 L46 18 M31 27 L46 26 M32 30 L46 34" stroke-width="1.8"/>`),
   sunamber: S(`<path d="M24 4 L38 18 L24 44 L10 18 Z" fill="currentColor" fill-opacity=".25"/><path d="M10 18 H38 M18 18 L24 4 L30 18 L24 44 L18 18"/><path d="M4 6 L8 9 M44 6 L40 9"/>`),
+  blissbeacon: S(`<path d="M18 10 H30 L32 14 H16 Z M17 14 H31 V36 H17 Z" fill="currentColor" fill-opacity=".25"/><path d="M24 4 V10 M14 38 H34 M20 36 L18 44 M28 36 L30 44 M18 44 H30"/><path d="M24 18 C28 22 28 27 24 31 C20 27 20 22 24 18Z" fill="currentColor"/><path d="M8 24 H12 M36 24 H40 M10 14 L13 16 M38 14 L35 16"/>`),
   heroelixir: S(`<path d="M19 4 H29 V12 C35 15 39 21 39 28 a15 15 0 0 1-30 0 C9 21 13 15 19 12Z" fill="currentColor" fill-opacity=".25"/><path d="M24 18 L26.5 24.5 L33 27 L26.5 29.5 L24 36 L21.5 29.5 L15 27 L21.5 24.5Z" fill="currentColor"/>`),
   // ---- systems ----
   sickle: S(`<path d="M10 42 L20 32"/><path d="M8 40 L12 44"/><path d="M20 32 C34 32 42 20 36 6 C36 18 30 26 18 28Z" fill="currentColor" fill-opacity=".25"/>`),
@@ -4307,11 +4344,15 @@ const UI = {
     // markers
     const marks = [];
     if (DIM === 'bliss') marks.push(...blissCompassMarks());
+    else if (DIM === 'limbo') marks.push(...limboCompassMarks());
+    else if (DIM === 'vault') marks.push(...vaultCompassMarks());
     else {
     marks.push({ p: guild.board, icon: 'guild', c: '#f6dfa4' });
+    if (GUIDE.f && (GUIDE.state === 'lead' || !save.bliss.visited)) marks.push({ p: GUIDE.f.pos, icon: GUIDE.state === 'lead' ? 'hand' : 'portal', c: '#ffffff', dim: GUIDE.state !== 'lead' });
     if (PORTAL_POS && fogAt(PORTAL_POS.x, PORTAL_POS.z) > 60) marks.push({ p: PORTAL_POS, icon: 'portal', c: '#e8e8f4', dim: true });
     for (const k in HERBALISTS) if (save.contracts.some(c => c.giver === k)) marks.push({ p: HERBALISTS[k].pos, icon: 'mortar', c: '#c9ffb8', dim: true });
     }
+    marks.push(...ancientCompassMarks());
     if (DIM === 'over') for (const c of save.contracts) { const p = contractTarget(c); if (p) marks.push({ p, icon: c.done ? 'check' : contractIcon(c), c: c.done ? '#c9ffb8' : '#efe3c4' }); }
     if (DIM === 'over') for (const w of SITES.waystones) if (!w.active && save.hints.includes(w.id)) marks.push({ p: w.pos, icon: 'waystone', c: '#ffd27a', dim: true });
     while (this.markerEls.length < marks.length) { const d = document.createElement('div'); d.className = 'mk'; this.el.compassInner.appendChild(d); this.markerEls.push(d); }
@@ -4363,7 +4404,7 @@ const UI = {
     s.classList.remove('go'); void s.offsetWidth; s.classList.add('go');
   },
   hurt(v) { this.el.hurt.style.opacity = v; },
-  flash(v, dur = 0.6) { this.el.flash.style.transition = `opacity ${dur}s`; this.el.flash.style.opacity = v; },
+  flash(v, dur = 0.6, color) { if (color) this.el.flash.style.background = color; else if (v > 0) this.el.flash.style.background = '#fff'; this.el.flash.style.transition = `opacity ${dur}s`; this.el.flash.style.opacity = v; },
   perfect() { this.el.perfect.style.opacity = 1; setTimeout(() => this.el.perfect.style.opacity = 0, 450); this.toast('aether', '✦'); },
   _proj: new V3(),
   toScreen(p) { const v = this._proj.copy(p).project(camera); if (v.z > 1) return null; return [(v.x * 0.5 + 0.5) * innerWidth, (-v.y * 0.5 + 0.5) * innerHeight]; },
@@ -4540,7 +4581,9 @@ const UI = {
   renderInventory() {
     const cell = (k) => `<div class="cell ${save.inv[k] ? '' : 'empty'}"><div class="ic" style="color:#${new THREE.Color(ITEMS[k].color).getHexString()}">${ICONS[k]}</div><b>${save.inv[k]}</b></div>`;
     const keys = Object.keys(ITEMS);
-    const items = keys.filter(k => !ITEMS[k].herb && !ITEMS[k].crafted).map(cell).join('');
+    const items = keys.filter(k => !ITEMS[k].herb && !ITEMS[k].crafted && !ITEMS[k].limbo).map(cell).join('');
+    const lim = keys.filter(k => ITEMS[k].limbo && save.inv[k] > 0).map(cell).join('');
+    const rel = save.ancient.relics.map(k => `<div class="cell"><div class="ic" style="color:#${new THREE.Color(RELICS[k].color).getHexString()}">${ICONS[k]}</div></div>`).join('');
     const herbs = keys.filter(k => ITEMS[k].herb).map(cell).join('');
     const goods = keys.filter(k => ITEMS[k].crafted).map(k => `<button class="cell use ${save.inv[k] ? '' : 'empty'}" type="button" data-use="${k}"><div class="ic" style="color:#${new THREE.Color(ITEMS[k].color).getHexString()}">${ICONS[k]}</div><b>${save.inv[k]}</b>${ITEMS[k].use ? '<kbd>▸</kbd>' : ''}</button>`).join('');
     const mounts = MOUNT_KEYS.map((k, i) => `<div class="cell mount ${save.mounts[k] ? '' : 'empty'}"><div class="ic">${save.mounts[k] ? ICONS[k] : ICONS.lock}</div><kbd>${i + 1}</kbd></div>`).join('');
@@ -4549,6 +4592,8 @@ const UI = {
       <div class="invsec"><div class="sech">${ICONS.gather}</div><div class="grid g8">${items}</div></div>
       <div class="invsec"><div class="sech">${ICONS.sickle}</div><div class="grid g8">${herbs}</div></div>
       <div class="invsec"><div class="sech">${ICONS.merge}</div><div class="grid g8">${goods}</div></div>
+      ${lim ? `<div class="invsec"><div class="sech">${ICONS.infinity}</div><div class="grid g8">${lim}</div></div>` : ''}
+      ${rel ? `<div class="invsec"><div class="sech">${ICONS.vault}</div><div class="grid g8">${rel}</div></div>` : ''}
       <div class="invrow">
         <div class="invsec"><div class="sech">${ICONS.draught}</div><div class="grid"><button class="cell use" type="button" id="useDr"><div class="ic">${ICONS.draught}</div><b>${save.draught}</b><kbd>Q</kbd></button></div></div>
         <div class="invsec"><div class="sech">${ICONS.stag}</div><div class="grid">${mounts}</div></div>
@@ -4569,7 +4614,7 @@ const UI = {
   renderCraft() { renderCraftPanel(this); },
   openShop() { this.renderShop(); this.open('shop'); },
   renderShop() {
-    const sell = Object.keys(ITEMS).map(k => `<button class="cell sellc ${save.inv[k] ? '' : 'empty'}" type="button" data-k="${k}"><div class="ic" style="color:#${new THREE.Color(ITEMS[k].color).getHexString()}">${ICONS[k]}</div><b>${save.inv[k]}</b><span class="price">${ICONS.coin}${ITEMS[k].value}</span></button>`).join('');
+    const sell = Object.keys(ITEMS).filter(k => !ITEMS[k].limbo).map(k => `<button class="cell sellc ${save.inv[k] ? '' : 'empty'}" type="button" data-k="${k}"><div class="ic" style="color:#${new THREE.Color(ITEMS[k].color).getHexString()}">${ICONS[k]}</div><b>${save.inv[k]}</b><span class="price">${ICONS.coin}${ITEMS[k].value}</span></button>`).join('');
     this.el.shopBody.innerHTML = `
       <div class="invsec"><div class="sech">${ICONS.sell}</div><div class="grid g8">${sell}</div></div>
       <div class="invsec"><div class="sech">${ICONS.buy}</div><div class="grid"><button class="cell buyc ${save.gold < DRAUGHT_COST ? 'empty' : ''}" type="button" id="buyDr"><div class="ic">${ICONS.draught}</div><b>${save.draught}</b><span class="price">${ICONS.coin}${DRAUGHT_COST}</span></button></div></div>
@@ -4589,6 +4634,7 @@ const AUDIO = (() => {
   let outNode, ctx, master, music, sfx, verb, windG, windF, started = false, combat = 0, chordT = 0, noteT = 0, chordI = 0, drumT = 0, mood = 'over';
   // the Blissless: a hushed, dreamy lydian music box instead of the overworld's dorian pads
   const BCHORDS = [[48, 55, 59, 64, 66], [45, 52, 57, 60, 64], [50, 57, 62, 66, 69], [47, 54, 59, 62, 66]];
+  const LCHORDS = [[36, 43, 46, 51], [34, 41, 46, 49], [37, 44, 47, 52], [35, 42, 45, 50]];
   const BSCALE = [72, 74, 76, 78, 79, 81, 83, 84, 86, 88];
   const noiseBuf = () => { const b = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate); const d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; return b; };
   let NB;
@@ -4659,8 +4705,9 @@ const AUDIO = (() => {
       windG.gain.setTargetAtTime(0.012 + clamp(speed / 14) * 0.05 + clamp(height / 200) * 0.05, t, 0.3);
       windF.frequency.setTargetAtTime(300 + speed * 40 + height * 2, t, 0.3);
       chordT -= dt; noteT -= dt;
-      const bl = mood === 'bliss';
-      if (chordT <= 0) { chordT = bl ? 12 : 9; pad((bl ? BCHORDS : CHORDS)[chordI % (bl ? BCHORDS : CHORDS).length], t, chordT, bl || night > 0.5); chordI++; }
+      const bl = mood === 'bliss', lm = mood === 'limbo';
+      if (chordT <= 0) { const CH = lm ? LCHORDS : bl ? BCHORDS : CHORDS; chordT = lm ? 16 : bl ? 12 : 9; pad(CH[chordI % CH.length], t, chordT, bl || lm || night > 0.5); chordI++; }
+      if (lm && noteT <= 0) { noteT = rr(1.5, 1.8); [0, 0.28].forEach(d => { const o = tone(58, 'sine', t + d, 0.01, 0.18, 0.35, music, 0); o.frequency.exponentialRampToValueAtTime(38, t + d + 0.3); }); if (Math.random() < 0.3) { const m = pick([63, 66, 70, 73]); const o = tone(mtof(m), 'sine', t + 0.5, 1.2, 0.025, 3.5, music, 0.9); o.frequency.exponentialRampToValueAtTime(mtof(m - 1), t + 4); } }
       if (bl && noteT <= 0) { noteT = rr(0.9, 2.6); if (Math.random() < 0.8) { const m = pick(BSCALE); tone(mtof(m), 'sine', t, 0.004, 0.05, 2.6, music, 0.9); tone(mtof(m) * 2.01, 'sine', t, 0.004, 0.012, 1.2, music, 0.9); } }
       if (noteT <= 0) {
         noteT = combat > 0.5 ? rr(0.18, 0.4) : rr(0.6, 2.2) * (night > 0.5 ? 1.5 : 1);
@@ -4707,6 +4754,15 @@ const AUDIO = (() => {
     riser(d = 2) { if (!started) return; const t = now(); noise(t, d, 200, 7000, 0.07, 'bandpass', 3, 0.5); const o = tone(220, 'sawtooth', t, d * 0.9, 0.025, 0.3, sfx, 0.6); o.frequency.exponentialRampToValueAtTime(880, t + d); },
     ui() { if (!started) return; noise(now(), 0.08, 2000, 1200, 0.04, 'bandpass'); },
     setMood(m) { mood = m; chordT = 0; },
+    gust(v) { if (!started || v <= 0) return; noise(now(), 0.7, 300 + v * 500, 120, 0.12 * v, 'lowpass', 1, 0.3); },
+    tornadoHorn() { if (!started) return; const t = now(); [36, 37, 43].forEach((m, i) => { const o = tone(mtof(m), 'sawtooth', t + i * 0.15, 1.2, 0.09, 4, sfx, 0.7); o.frequency.exponentialRampToValueAtTime(mtof(m - 5), t + 4); }); noise(t, 4, 400, 100, 0.2, 'lowpass', 1, 1.5); },
+    grind() { if (!started) return; const t = now(); noise(t, 0.45, 180, 900, 0.12, 'bandpass', 3, 0.2); tone(55, 'square', t, 0.02, 0.03, 0.4, sfx, 0.2); },
+    doorOpen() { if (!started) return; const t = now(); noise(t, 3.4, 120, 300, 0.22, 'lowpass', 1, 1.2); [48, 55, 60, 64, 67, 72].forEach((m, i) => tone(mtof(m), 'triangle', t + 1 + i * 0.25, 0.02, 0.05, 2.5, sfx, 0.9)); },
+    relic(i) { if (!started) return; const t = now(); const base = [62, 67, 72][i] || 67; [0, 4, 7, 11, 14].forEach((s, k) => tone(mtof(base + s), 'sine', t + k * 0.12, 0.005, 0.06, 2.2, sfx, 0.9)); tone(mtof(base - 12), 'triangle', t, 0.05, 0.05, 2.5, sfx, 0.6); },
+    riftWarn(l) { if (!started) return; const t = now(); [0, 6].forEach((s, i) => tone(mtof(50 + s - l), 'sawtooth', t + i * 0.02, 0.05, 0.05 + l * 0.02, 1.6, sfx, 0.6)); noise(t, 1.2, 200, 80, 0.08 * l, 'lowpass', 1, 0.5); },
+    limboFall() { if (!started) return; const t = now(); const o = tone(220, 'sawtooth', t, 0.05, 0.12, 4, sfx, 0.8); o.frequency.exponentialRampToValueAtTime(25, t + 4); noise(t, 4, 2000, 60, 0.25, 'lowpass', 1, 1.5); [69, 68, 66, 63, 61, 58].forEach((m, i) => tone(mtof(m), 'sine', t + 0.6 + i * 0.35, 0.02, 0.05, 2.2, sfx, 0.9)); },
+    limboWrap() { if (!started) return; const t = now(); noise(t, 0.9, 3000, 200, 0.1, 'bandpass', 1.2, 0.6); const o = tone(300, 'sine', t, 0.01, 0.06, 0.9, sfx, 0.8); o.frequency.exponentialRampToValueAtTime(60, t + 0.9); },
+    lostSigh() { if (!started) return; const t = now(); noise(t, 1.6, 500, 300, 0.05, 'bandpass', 2, 0.8); [63, 62].forEach((m, i) => tone(mtof(m), 'triangle', t + i * 0.5, 0.2, 0.03, 1.4, sfx, 0.7)); },
     portal() { if (!started) return; const t = now(); noise(t, 1.6, 120, 3000, 0.16, 'bandpass', 1.5, 0.8); const o = tone(90, 'sawtooth', t, 0.4, 0.06, 1.4, sfx, 0.7); o.frequency.exponentialRampToValueAtTime(30, t + 1.6); [88, 84, 81, 76, 72, 69].forEach((m, i) => tone(mtof(m), 'sine', t + 0.2 + i * 0.09, 0.005, 0.05, 1.4, sfx, 0.9)); },
     bloom() { if (!started) return; const t = now(); noise(t, 2.4, 200, 5000, 0.08, 'bandpass', 1, 0.8); [60, 64, 67, 71, 74, 78, 79, 83, 86].forEach((m, i) => tone(mtof(m), 'triangle', t + i * 0.1, 0.01, 0.06, 2.2, sfx, 0.9)); },
     chirp(kind) { if (!started) return; const t = now();
@@ -4731,7 +4787,7 @@ const BLISS = {
 };
 const BHEART = new V2(0, -70), BSPAWN = new V2(0, 220), BRIBS = new V2(-200, 60), BGROVE = new V2(190, -110);
 const N_HEARTS = 12;
-function activeScene() { return DIM === 'bliss' ? BLISS.scene : scene; }
+function activeScene() { return DIM === 'bliss' ? BLISS.scene : DIM === 'limbo' ? LIMBO.scene : DIM === 'vault' ? VAULT.scene : scene; }
 function blissRegionAt(x, z) {
   if (Math.hypot(x - BHEART.x, z - BHEART.y) < 90) return 'blissHeart';
   if (Math.hypot(x - BRIBS.x, z - BRIBS.y) < 75) return 'blissRibs';
@@ -4903,9 +4959,9 @@ function refreshBlissEnv() {
 // ---------- portals (shared by both worlds) ----------
 function portalMat(inverse) {
   return new THREE.ShaderMaterial({
-    uniforms: { uTime: U.uTime, uInv: { value: inverse ? 1 : 0 } }, transparent: true, side: THREE.DoubleSide, depthWrite: false,
+    uniforms: { uTime: U.uTime, uInv: { value: inverse ? 1 : 0 }, uStrain: RIFT_U }, transparent: true, side: THREE.DoubleSide, depthWrite: false,
     vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
-    fragmentShader: `uniform float uTime; uniform float uInv; varying vec2 vUv; ${GLSL_NOISE}
+    fragmentShader: `uniform float uTime; uniform float uInv; uniform float uStrain; varying vec2 vUv; ${GLSL_NOISE}
       void main(){
         vec2 c = vUv - 0.5; float r = length(c)*2.; float a = atan(c.y, c.x);
         float sw = aw_fbm(vec2(a*1.5 + r*4. - uTime*0.9, r*3. - uTime*0.4));
@@ -4915,6 +4971,9 @@ function portalMat(inverse) {
         dead += hue * smoothstep(0.78, 0.98, r) * bands * 1.2;
         vec3 alive = hue*2.0*(0.45 + bands) + vec3(0.8)*(1.0 - r);
         vec3 col = mix(dead, alive, uInv);
+        float rs = smoothstep(0.35, 0.95, uStrain);                     // the rift is straining: the vortex bleeds red
+        vec3 blood = vec3(1.8, 0.18, 0.08) * (0.4 + bands + sw*0.5) + vec3(0.4,0.,0.)*(1.0 - r);
+        col = mix(col, blood, rs * (0.5 + 0.5*sin(uTime*(2.0 + rs*6.0) + r*8.0)) * 0.85);
         float alpha = smoothstep(1.0, 0.9, r) * (0.78 + 0.22*bands);
         gl_FragColor = vec4(col, alpha);
       }`,
@@ -4972,10 +5031,13 @@ function checkPortalCross(P, to) {
   if (Math.abs(dn) < 0.9 && lat < 3.6 && dy > -6.2 && dy < 4.5) crossPortal(to);
 }
 function crossPortal(to) {
-  if (BLISS.transit || player.dead) return;
+  if (BLISS.transit || player.dead || DIM === 'limbo' || DIM === 'vault') return;
   BLISS.transit = true;
   if (player.mount) dismount(true);
-  UI.closeModals(true); UI.flash(1, 0.5); AUDIO.portal(); cam.shake = 0.35; cam.fovKick = 14;
+  to = strainRift(to);
+  UI.closeModals(true); AUDIO.portal(); cam.shake = 0.35; cam.fovKick = 14;
+  if (to === 'limbo') { UI.flash(1, 0.5, '#a00c06'); cam.shake = 1; setTimeout(() => { fallIntoLimbo(false); BLISS.transit = false; }, 560); return; }
+  UI.flash(1, 0.5);
   setTimeout(() => {
     setDimension(to);
     const at = to === 'bliss' ? BLISS.spawn : BLISS.overExit;
@@ -4994,14 +5056,17 @@ function crossPortal(to) {
 function setDimension(to) {
   if (DIM === to) return;
   sparks.n = 0; smoke.n = 0; sparks.update(0); smoke.update(0);
-  DIM = to; COLL = to === 'bliss' ? COLL_BLISS : COLL_OVER;
+  const from = DIM;
+  DIM = to; COLL = to === 'bliss' ? COLL_BLISS : to === 'limbo' ? COLL_LIMBO : to === 'vault' ? COLL_VAULT : COLL_OVER;
   const S = activeScene(); S.add(player.R.root); S.add(camera);
   for (const b of BOLTS) b.m.removeFromParent(); BOLTS.length = 0;
-  if (to === 'bliss') { sparks = BLISS.sparks; smoke = BLISS.smoke; } else { sparks = BLISS.oSparks; smoke = BLISS.oSmoke; }
+  if (to === 'bliss') { sparks = BLISS.sparks; smoke = BLISS.smoke; } else if (to === 'limbo') { sparks = LIMBO.sparks; smoke = LIMBO.smoke; } else if (to === 'vault') { sparks = VAULT.sparks; smoke = VAULT.smoke; } else { sparks = BLISS.oSparks; smoke = BLISS.oSmoke; }
+  if (LIMBO.hud && to !== 'limbo') LIMBO.hud.style.display = 'none';
   for (const e of ENEMIES) UI.enemyBar(e, false);
   currentInteract = null;
   AUDIO.setMood(to);
-  if (to === 'over') { refreshEnv(); for (const a of BLISS.animals) if (a.friend > 0) { a.friend = 0; a.pos.copy(a.home); } } // companions stay home
+  if (to === 'over') refreshEnv();
+  if (from === 'bliss') for (const a of BLISS.animals) if (a.friend > 0) { a.friend = 0; a.pos.copy(a.home); } // companions stay home
 }
 
 // ---------- the overworld side: the Portal of Despair ----------
@@ -5280,7 +5345,7 @@ function completeBliss(instant) {
   if (instant) { c.scale.setScalar(1); blissBloomStep(BHEART.x, BHEART.y, 75); return; }
   BLISS.blooms.push({ x: BHEART.x, z: BHEART.y, R: 75, t: 0, acc: 0 });
   let t = 0; DYN_ONCE.push((dt) => { t += dt; c.scale.setScalar(Math.max(0.01, sstep(0, 1, t / 4))); return t < 4; });
-  setTimeout(() => { save.gold += 300; save.renown += 5; UI.toast('coin', '+300'); UI.toast('renown', '+5'); UI.seal('rank'); AUDIO.rankUp(); writeSave(); }, 2500);
+  setTimeout(() => { save.gold += 300; save.renown += 5; save.inv.blissbeacon += 3; UI.toast('coin', '+300'); UI.toast('renown', '+5'); UI.toast('blissbeacon', '+3'); UI.seal('rank'); AUDIO.rankUp(); writeSave(); }, 2500);
   sparks.burst(BLISS.heartPos.clone().add(new V3(0, 60, 0)), 400, new THREE.Color(3, 2.6, 3.2), 30, 0.9, 4, 1, 2);
 }
 
@@ -5686,7 +5751,7 @@ function harvestHerb(h) {
   writeSave();
 }
 function updateHerbs(dt) {
-  const P = player, list = DIM === 'bliss' ? BLISS.herbs : HERBS;
+  const P = player, list = DIM === 'over' ? HERBS : DIM === 'bliss' ? BLISS.herbs : [];
   for (const h of list) {
     if (h.taken) { h.respawn -= dt; if (h.respawn <= 0 && h.pos.distanceTo(P.pos) > 60) { h.taken = false; h.m.visible = true; } continue; }
     const d = h.pos.distanceTo(P.pos);
@@ -5695,7 +5760,7 @@ function updateHerbs(dt) {
   }
 }
 function herbTarget(item) {
-  const def = ITEMS[item]; if (!def || def.crafted) return null;
+  const def = ITEMS[item]; if (!def || def.crafted || (DIM !== 'over' && DIM !== 'bliss')) return null;
   if (def.biome === 'bliss' && DIM !== 'bliss') return PORTAL_POS;
   if (def.biome !== 'bliss' && DIM === 'bliss') return null;
   let best = null, bd = 1e9;
@@ -5759,6 +5824,8 @@ const RECIPES = [ // a + b = out ×n (order does not matter)
   ['mistmoss', 'glowcap', 'aetherdust', 1], ['duneberry', 'saltkelp', 'treat', 2], ['ghostlily', 'duneberry', 'treat', 3],
   ['pinkthistle', 'petalight', 'windcharm', 1], ['ghostlily', 'pearl', 'prism', 1], ['amber', 'sunstone', 'sunamber', 1],
   ['frostshard', 'mistmoss', 'aetherdust', 1], ['emberroot', 'pinkthistle', 'emberbrew', 1], ['tonic', 'emberbrew', 'heroelixir', 1],
+  ['ghostlily', 'sunamber', 'blissbeacon', 1], // a light that remembers the way between worlds
+  ['seedhusk', 'embersoil', 'pottedseed', 1], ['rustycan', 'suntear', 'tearcan', 1], ['sunshard', 'sunshard', 'sunlamp', 1], // only the Limbo teaches these
 ];
 const findRecipe = (a, b) => RECIPES.findIndex(r => (r[0] === a && r[1] === b) || (r[0] === b && r[1] === a));
 const itemColor = (k) => k === 'draught' ? '#9affc0' : '#' + new THREE.Color(ITEMS[k].color).getHexString();
@@ -5771,7 +5838,7 @@ function renderCraftPanel(ui) {
   const slot = (i) => `<button class="mslot" type="button" data-slot="${i}">${s[i] ? ic(s[i]) : ''}</button>`;
   const res = !s[0] || !s[1] ? '<div class="mslot res"></div>' : ri < 0 ? `<div class="mslot res bad"><span class="q">✕</span></div>` : known ? `<div class="mslot res">${ic(RECIPES[ri][2])}${RECIPES[ri][3] > 1 ? `<b style="position:absolute;margin:58px 0 0 52px;color:var(--gilt-hi)">×${RECIPES[ri][3]}</b>` : ''}</div>` : `<div class="mslot res"><span class="q">?</span></div>`;
   const owned = Object.keys(ITEMS).filter(k => save.inv[k] > 0).map(k => `<button class="cell" type="button" data-k="${k}">${ic(k)}<b>${save.inv[k]}</b></button>`).join('');
-  const codex = RECIPES.map((r, i) => save.recipes.includes(i)
+  const codex = RECIPES.map((r, i) => (ITEMS[r[2]] && ITEMS[r[2]].limbo && !save.recipes.includes(i)) ? '' : save.recipes.includes(i)
     ? `<div class="rcp">${ic(r[0])}+${ic(r[1])}=${ic(r[2])}</div>`
     : `<div class="rcp unk"><div class="ic">${ICONS.dot}</div>+<div class="ic">${ICONS.dot}</div>=<div class="ic">${ICONS.lock}</div></div>`).join('');
   ui.el.craftBody.innerHTML = `
@@ -5815,12 +5882,13 @@ function useItem(k) {
     case 'windcharm': BUFF.wind = 60; break;
     case 'heroelixir': BUFF.stam = BUFF.power = BUFF.aether = BUFF.wind = 60; P.hp = P.maxHp; break;
     case 'prism': if (DIM !== 'bliss') ok = false; else BUFF.prism = 120; break;
-    case 'treat': ok = DIM === 'bliss' ? blissFeedNearest() : feedDeer(); break;
+    case 'blissbeacon': ok = useBlissBeacon(); break;
+    case 'treat': ok = DIM === 'bliss' ? blissFeedNearest() : DIM === 'over' ? feedDeer() : false; break;
     default: ok = false;
   }
   if (!ok) { AUDIO.fizzle(); UI.toast(k, '✕'); return false; }
   save.inv[k]--; UI.toast(k, '-1');
-  if (k !== 'treat') { AUDIO.drink(); sparks.burst(P.pos.clone().add(new V3(0, 1.2, 0)), 34, col(ITEMS[k].color).multiplyScalar(3), 3, 0.35, 1, -2); }
+  if (k !== 'treat' && k !== 'blissbeacon') { AUDIO.drink(); sparks.burst(P.pos.clone().add(new V3(0, 1.2, 0)), 34, col(ITEMS[k].color).multiplyScalar(3), 3, 0.35, 1, -2); }
   writeSave(); return true;
 }
 function feedDeer() {
@@ -5838,6 +5906,1309 @@ function updateBuffs(dt) {
   if (BUFF.aether > 0) P.ap = Math.min(P.maxAp, P.ap + dt * 22);
   if (BUFF.wind > 0 && P.gliding) { P.vel.y = Math.max(P.vel.y, -0.35); P.st = P.maxSt; }
   if (BUFF.power > 0 && Math.random() < dt * 6) sparks.spawn(P.pos.x + rr(-0.4, 0.4), P.pos.y + rr(0.3, 1.6), P.pos.z + rr(-0.4, 0.4), 0, rr(0.5, 1.5), 0, new THREE.Color(4, 1.4, 0.4), 0.2, 0.7);
+}
+/* =========================================================================
+   The Pale Wanderer: a white-cloaked traveller who stands by the guild.
+   Talk to them (E) and they lead you, on foot, all the way to the Portal
+   of Despair. They wait when you fall behind and wave you on. Once there
+   they point at the vortex.
+   ========================================================================= */
+const GUIDE = { f: null, state: 'home', route: [], i: 0, home: null, beckon: 0, lantern: null };
+function guideRoute(from, to) {
+  // a straight walk, bent around water, lava and steep ground
+  const pts = [], n = new V3();
+  const dx = to.x - from.x, dz = to.z - from.z, L = Math.hypot(dx, dz), px = -dz / L, pz = dx / L;
+  const okAt = (x, z) => getHeight(x, z) > 1.2 && lavaAt(x, z) < 0.05 && getNormal(x, z, n).y > 0.72;
+  let side = 0;
+  for (let s = 24; s < L; s += 24) {
+    const bx = from.x + dx * s / L, bz = from.z + dz * s / L;
+    let best = null;
+    for (const o of [side, 0, 18, -18, 36, -36, 60, -60, 90, -90, 130, -130]) { const x = bx + px * o, z = bz + pz * o; if (okAt(x, z)) { best = new V3(x, 0, z); side = o * 0.6; break; } }
+    if (best) pts.push(best);
+  }
+  pts.push(to.clone());
+  return pts;
+}
+function setupGuide() {
+  const d = guild.door, a = Math.atan2(PORTAL_POS.x - d.x, PORTAL_POS.z - d.z);
+  const p = findLand(d.x + Math.sin(a) * 12 - 4, d.z + Math.cos(a) * 12 + 8, 1, 120, 0.85);
+  const look = randomLook(mulberry32(808), { gender: 'm', hair: 0xf4f4f8, hairStyle: 'long', eye: 0xb8c8ff, coat: 0xe8e6ee, coat2: 0xc8c6d0, trim: 0x9aa0c8, shirt: 0xd8d6e0, pants: 0x8a8898, hat: 'brim', hatC: 0xdcdae4, long: true });
+  const f = spawnFolk('human', p, look, { wander: 0, yaw: Math.atan2(d.x - p.x, d.z - p.z) });
+  const lan = mesh(new THREE.IcosahedronGeometry(0.11, 1), new THREE.MeshBasicMaterial({ color: new THREE.Color(2.6, 2.6, 3.2) }), 0, -0.14, 0, f.R.handL); lan.castShadow = false;
+  GUIDE.f = f; GUIDE.home = p.clone(); GUIDE.lantern = lan;
+  INTERACT.push({ pos: f.pos, r: 2.8, icon: () => GUIDE.state === 'home' ? 'portal' : 'hand', ok: () => !player.mount || GUIDE.state !== 'home', act: talkGuide });
+}
+function talkGuide() {
+  const G = GUIDE, f = G.f;
+  AUDIO.greet('human');
+  if (G.state === 'home') {
+    const exit = BLISS.overExit || PORTAL_POS;
+    // walk the open country, then come straight in along the portal's front, between the stones
+    const nrm = BLISS.overPortal ? BLISS.overPortal.normal : new V3(0, 0, 1);
+    const approach = exit.clone().addScaledVector(nrm, 30);
+    G.route = guideRoute(f.pos, approach).filter(p => Math.hypot(p.x - PORTAL_POS.x, p.z - PORTAL_POS.z) > 45);
+    G.route.push(approach, exit.clone().addScaledVector(nrm, 14), exit.clone());
+    G.i = 0; G.state = 'lead'; G.stuck = 0; G.lastD = 1e9;
+    f.leading = true; f.gesture = 1.6; f.gestureKind = 1;
+    f.yaw = Math.atan2(G.route[0].x - f.pos.x, G.route[0].z - f.pos.z);
+    UI.emote(f.pos.clone().add(new V3(0, 2.7, 0)), 'portal');
+  } else if (G.state === 'there') {
+    f.yaw = Math.atan2(PORTAL_POS.x - f.pos.x, PORTAL_POS.z - f.pos.z); f.gesture = 2; f.gestureKind = 1;
+    UI.emote(f.pos.clone().add(new V3(0, 2.7, 0)), 'portal');
+  } else UI.emote(f.pos.clone().add(new V3(0, 2.7, 0)), 'heartE');
+}
+function updateGuide(dt, t) {
+  const G = GUIDE, f = G.f; if (!f) return;
+  const P = player, d = Math.hypot(P.pos.x - f.pos.x, P.pos.z - f.pos.z);
+  if (Math.random() < dt * 5 && d < 60) sparks.spawn(f.pos.x + rr(-0.3, 0.3), f.pos.y + rr(0.2, 2), f.pos.z + rr(-0.3, 0.3), 0, rr(0.2, 0.6), 0, new THREE.Color(2, 2, 2.4), 0.16, 1.4, -0.2);
+  if (G.state === 'lead') {
+    const wp = G.route[G.i];
+    const dir = new V3(wp.x - f.pos.x, 0, wp.z - f.pos.z);
+    const ahead = (P.pos.x - f.pos.x) * dir.x + (P.pos.z - f.pos.z) * dir.z > 0;
+    if (d > 22 && !ahead) {
+      // wait and wave the traveller on
+      f.target = null; f.speed = 0;
+      f.yaw += angDiff(f.yaw, Math.atan2(P.pos.x - f.pos.x, P.pos.z - f.pos.z)) * Math.min(1, dt * 4);
+      G.beckon -= dt; if (G.beckon <= 0 && d < 130) { G.beckon = 3; f.gesture = 1.4; f.gestureKind = 0; UI.emote(f.pos.clone().add(new V3(0, 2.7, 0)), 'hand'); }
+    } else {
+      f.speed = P.mount ? 9.5 : d < 9 || ahead ? 7.2 : 5.8;
+      f.target = wp;
+      // if something is in the way, give up on this waypoint and head for the next
+      const dl = dir.length();
+      if (dl < G.lastD - 0.3) { G.lastD = dl; G.stuck = 0; } else G.stuck += dt;
+      if (dl < 3 || G.stuck > 1.6) { G.i++; G.stuck = 0; G.lastD = 1e9; if (G.i >= G.route.length) arriveGuide(); }
+    }
+  } else if (G.state === 'there') {
+    // once you have crossed over, or wandered far away, they go home
+    if (DIM !== 'over' || d > 260) { f.pos.copy(G.home); f.home.copy(G.home); f.target = null; G.state = 'home'; f.leading = false; f.speed = 0; }
+  }
+}
+function arriveGuide() {
+  const G = GUIDE, f = G.f;
+  G.state = 'there'; f.target = null; f.speed = 0; f.leading = false; f.home.copy(f.pos);
+  f.yaw = Math.atan2(PORTAL_POS.x - f.pos.x, PORTAL_POS.z - f.pos.z);
+  f.gesture = 3; f.gestureKind = 1;
+  UI.emote(f.pos.clone().add(new V3(0, 2.7, 0)), 'portal'); AUDIO.greet('human');
+  sparks.burst(f.pos.clone().add(new V3(0, 1.4, 0)), 40, new THREE.Color(2.5, 2.5, 3), 4, 0.3, 1, -1);
+}
+/* =========================================================================
+   Tester control panel: local only. It exists only when the game is opened
+   from file://, localhost, 127.0.0.1 or [::1]; on any hosted address it is
+   never built and its key does nothing. Toggle it with ` (backquote) or F8.
+   ========================================================================= */
+const DEV_LOCAL = location.protocol === 'file:' || ['localhost', '127.0.0.1', '[::1]', '::1'].includes(location.hostname) || location.hostname.endsWith('.localhost');
+const DEV = { el: null, info: null, on: false };
+
+function setupDevPanel() {
+  if (!DEV_LOCAL || DEV.el) return;
+  const css = document.createElement('style');
+  css.textContent = `
+#devp{position:fixed;left:12px;top:12px;bottom:12px;width:300px;z-index:9999;display:none;flex-direction:column;gap:8px;overflow:auto;padding:12px;
+  background:#0a0e1cee;border:1px solid #f6dfa455;border-radius:10px;color:#efe3c4;font:12px/1.35 system-ui,sans-serif;box-shadow:0 8px 40px #000a}
+#devp.on{display:flex}
+#devp h4{margin:6px 0 2px;font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:#f6dfa4;opacity:.8}
+#devp .row{display:flex;flex-wrap:wrap;gap:4px}
+#devp button{background:#1c2340;color:#efe3c4;border:1px solid #f6dfa433;border-radius:6px;padding:4px 7px;font:inherit;cursor:pointer}
+#devp button:hover{background:#2b3560;border-color:#f6dfa4aa}
+#devp button.b{background:#33264a}
+#devp .hd{display:flex;justify-content:space-between;align-items:center;font-weight:600;color:#f6dfa4}
+#devp .info{font:11px/1.4 ui-monospace,monospace;opacity:.8;white-space:pre}
+#devtag{position:fixed;left:8px;bottom:8px;z-index:9998;font:10px ui-monospace,monospace;color:#f6dfa4aa;background:#0a0e1c99;padding:2px 6px;border-radius:4px;pointer-events:none}`;
+  document.head.appendChild(css);
+  const tag = document.createElement('div'); tag.id = 'devtag'; tag.textContent = 'DEV · ` panel'; document.body.appendChild(tag);
+  const el = document.createElement('div'); el.id = 'devp'; document.body.appendChild(el); DEV.el = el;
+  el.addEventListener('mousedown', (e) => e.stopPropagation());
+  el.addEventListener('keydown', (e) => e.stopPropagation());
+  buildDevPanel();
+}
+function toggleDevPanel(force) {
+  if (!DEV_LOCAL) return;
+  if (!DEV.el) setupDevPanel();
+  DEV.on = force ?? !DEV.on; DEV.el.classList.toggle('on', DEV.on);
+  if (DEV.on) { buildDevPanel(); if (document.pointerLockElement) document.exitPointerLock(); }
+}
+function devSection(title, buttons) {
+  return `<h4>${title}</h4><div class="row">${buttons.map(([label, fn, cls]) => { const id = 'dv' + (DEV._n = (DEV._n || 0) + 1); DEV.fns[id] = fn; return `<button type="button" data-dv="${id}"${cls ? ` class="${cls}"` : ''}>${label}</button>`; }).join('')}</div>`;
+}
+function buildDevPanel() {
+  if (!DEV.el) return;
+  DEV.fns = {}; DEV._n = 0;
+  const ov = (label, p, dx = 0, dz = 0) => [label, () => p && devTp('over', p.x + dx, p.z + dz)];
+  const bl = (label, x, z) => [label, () => devTp('bliss', x, z)];
+  const biomes = [['Verdant Reach', 'meadow'], ['Emberwood', 'autumn'], ['Gloamfen', 'marsh'], ['Frostspire', 'frost'], ['Sunken Shore', 'coast'], ['Azure Lagoon', 'lagoon'], ['Sunscorch', 'desert'], ['Cinderreach', 'volcanic'], ['Petalfall', 'bloom']];
+  const lim = (p) => p && new V3(p.x, 0, p.z);
+  const heartBtns = BLISS.hearts.map(h => [`${h.awake ? '●' : '○'}${h.id + 1}`, () => devTp('bliss', h.pos.x + 5, h.pos.z + 5)]);
+  DEV.el.innerHTML = `
+    <div class="hd"><span>Tester panel</span><button type="button" data-close="1">✕</button></div>
+    <div class="info" id="devinfo"></div>
+    ${devSection('Overworld', [
+      ov('Guild', guild.door, 0, 7), ov('Pale Wanderer', GUIDE.home, 2, 2), ov('Wren (herbs)', HERBALISTS.hearth && HERBALISTS.hearth.pos, 2, 0),
+      ov('Portal of Despair', BLISS.overExit), ov('Hermit', HERBALISTS.hermit && HERBALISTS.hermit.pos, 2, 0),
+      ...biomes.map(([n, b]) => [n, () => { const c = biomeCenter(b); const p = findLand(c.x, c.z, 1.5, 150, 0.85); devTp('over', p.x, p.z); }]),
+    ])}
+    ${devSection('Blissless', [bl('Arrival', BLISS.spawn.x, BLISS.spawn.z), bl('Withered Heart', BHEART.x + 20, BHEART.y + 20), bl('Ribs of the Whale', BRIBS.x + 22, BRIBS.y - 10), bl('Pale Grove', BGROVE.x, BGROVE.y + 30), ['Nearest dormant heart', devNearestHeart]])}
+    <h4>Dormant hearts (○ asleep · ● awake)</h4><div class="row">${heartBtns.map(([l, fn]) => { const id = 'dv' + (++DEV._n); DEV.fns[id] = fn; return `<button type="button" data-dv="${id}">${l}</button>`; }).join('')}</div>
+    ${devSection('Animals (Blissless)', [['Adopt hare', () => devAdopt('hare')], ['Adopt fox', () => devAdopt('fox')], ['Adopt puff', () => devAdopt('puff')], ['Adopt one of each', () => ['hare', 'fox', 'puff'].forEach(devAdopt)], ['Release companions', devRelease, 'b']])}
+    ${devSection('Materials & goods', [
+      ['+10 materials', () => devGive(k => !ITEMS[k].herb && !ITEMS[k].crafted && !ITEMS[k].limbo, 10)], ['+10 herbs', () => devGive(k => ITEMS[k].herb, 10)],
+      ['+5 merged goods', () => devGive(k => ITEMS[k].crafted, 5)], ['+10 treats', () => devGive(k => k === 'treat', 10)], ['+3 Bliss Beacons', () => devGive(k => k === 'blissbeacon', 3)],
+      ['+500 gold', () => { save.gold += 500; UI.toast('coin', '+500'); devDone(); }], ['+5 draughts', () => { save.draught += 5; UI.toast('draught', '+5'); devDone(); }],
+      ['Learn all recipes', () => { save.recipes = RECIPES.map((_, i) => i); devDone(); }], ['Empty bag', () => { for (const k in save.inv) save.inv[k] = 0; devDone(); }, 'b'],
+    ])}
+    ${devSection('Dimensional Limbo', [
+      ['Rift strain +1', () => { riftStrain(); save.limbo.strain += 1; writeSave(); }], ['Rift strain → 5', () => { riftStrain(); save.limbo.strain = LIMBO_AT - 1; writeSave(); }],
+      ['Clear strain', () => { save.limbo.strain = 0; save.limbo.at = Date.now(); writeSave(); }],
+      ['Fall into Limbo', () => { if (player.mount) dismount(true); fallIntoLimbo(false); }, 'b'], ['Free from Limbo', () => leaveLimbo()], ['Go to hidden lily', () => { if (DIM !== 'limbo') fallIntoLimbo(false); const p = LIMBO.way.seedPos; player.pos.set(p.x + 3, getHeight(p.x + 3, p.z + 3) + 0.5, p.z + 3); }],
+    ])}
+    ${devSection('Limbo storm & lily', [
+      ['Tornado now', () => { if (DIM !== 'limbo') fallIntoLimbo(false); const S = stormState(); S.phase = 'wait'; S.t = 0.01; }],
+      ['Storm ends', () => { const S = stormState(); if (S.phase === 'storm') S.t = 0.01; }],
+      ['Kill the lily', () => { if (DIM !== 'limbo') fallIntoLimbo(false); killLily(false); }, 'b'],
+      ['Reveal remnants', () => { save.limbo.remnants = true; const S = stormState(); if (S.phase === 'calm') { S.phase = 'wait'; S.t = STORM_IN; } writeSave(); }],
+      ['+ regrow kit', () => devGive(k => ['seedhusk', 'embersoil', 'trowel', 'rustycan', 'suntear', 'sunshard'].includes(k), 2)],
+      ['Go to lily bed', () => { if (DIM !== 'limbo') fallIntoLimbo(false); const p = LIMBO.way.seedPos; player.pos.set(p.x + 3, getHeight(p.x + 3, p.z + 3) + 0.5, p.z + 3); }],
+      ['Go to spring', () => { if (DIM !== 'limbo') fallIntoLimbo(false); const p = LIMBO.spring; player.pos.set(p.x + 4, getHeight(p.x + 4, p.z) + 0.5, p.z); }],
+      ['Grow lily now', () => { if (save.limbo.lilyDead) { save.limbo.bed = 3; save.limbo.grow = 39; updateBedLook(); } }],
+    ])}
+    ${devSection('First Makers (secret)', [
+      ['Rune 1 (tree roots)', () => { const p = ANC.runes[0].pos; devTp('over', p.x + 2, p.z + 2); }],
+      ['Rune 2 (island)', () => { const p = ANC.runes[1].pos; devTp('over', p.x + 2, p.z + 2); player.pos.y = p.y + 1; }],
+      ['Rune 3 (Pale Grove)', () => { const p = ANC.runes[2].pos; devTp('bliss', p.x + 2, p.z + 2); }],
+      ['Vault door', () => { const p = ANC.doorF.world(0, 0, 5); devTp('over', p.x, p.z); }],
+      ['Wake all runes', () => ANC.runes.forEach(r => wakeRune(r, true))], ['Solve the dials', () => { ANC.dials.forEach((d, i) => { d.val = GLYPH_SOL[i]; save.ancient.dials[i] = d.val; }); openDoor(); }],
+      ['Enter the vault', () => { if (!save.ancient.open) openDoor(true); if (DIM !== 'over') devTp('over', ANC.doorPos.x, ANC.doorPos.z + 4); enterVault(); }],
+      ['Grant all relics', () => { save.ancient.relics = ['aegis', 'skyfin', 'anchor']; restoreAncient(); writeSave(); }],
+      ['Reset Makers secret (reload)', () => { save.ancient = { runes: [], dials: [0, 0, 0], open: false, entered: false, relics: [] }; writeSave(); location.reload(); }, 'b'],
+    ])}
+    ${devSection('World', [
+      ['Wake next heart', () => { const h = BLISS.hearts.find(h => !h.awake); if (h) devWake(h); }], ['Wake all hearts', () => BLISS.hearts.forEach(h => !h.awake && devWake(h))],
+      ['Reset Blissless (reload)', () => { save.bliss = { hearts: [], pets: [], wisps: 0, visited: false }; writeSave(); location.reload(); }, 'b'],
+      ['Start guide walk', () => { if (GUIDE.state !== 'home') { GUIDE.f.pos.copy(GUIDE.home); GUIDE.state = 'home'; } devTp('over', GUIDE.home.x + 2, GUIDE.home.z + 2); talkGuide(); }],
+      ['Morning', () => devTime(0.3)], ['Noon', () => devTime(0.45)], ['Sunset', () => devTime(0.72)], ['Night', () => devTime(0.95)],
+      ['Heal & refill', () => { const P = player; P.hp = P.maxHp; P.ap = P.maxAp; P.st = P.maxSt; }], ['Prism sight 120s', () => { BUFF.prism = 120; }],
+      ['Reveal whole map', devRevealFog],
+    ])}`;
+  DEV.el.querySelectorAll('[data-dv]').forEach(b => b.addEventListener('click', () => { DEV.fns[b.dataset.dv](); AUDIO.ui && AUDIO.ui(); setTimeout(buildDevPanel, 50); }));
+  DEV.el.querySelector('[data-close]').addEventListener('click', () => toggleDevPanel(false));
+  DEV.info = DEV.el.querySelector('#devinfo'); updateDevPanel();
+}
+function updateDevPanel() {
+  if (!DEV.on || !DEV.info) return;
+  const p = player.pos, friends = BLISS.animals.filter(a => a.friend > 0).length;
+  DEV.info.textContent = `${DIM === 'bliss' ? 'Blissless' : 'Overworld'} · ${REGIONS[regionAt(p.x, p.z)] || ''}\nx ${p.x.toFixed(1)}  y ${p.y.toFixed(1)}  z ${p.z.toFixed(1)}\nhearts ${BLISS.hearts.filter(h => h.awake).length}/12 · companions ${friends} · wisps ${save.bliss.wisps}\nguide: ${GUIDE.state} · gold ${save.gold}\nrift strain ${riftStrain().toFixed(2)}/${LIMBO_AT} · storm ${stormState().phase} ${Math.ceil(stormState().t)}s${save.limbo.lilyDead ? ' · lily DEAD bed ' + save.limbo.bed : ''}${save.limbo.remnants ? ' · remnants' : ''}\nmakers: runes ${save.ancient.runes.length}/3 · door ${save.ancient.open ? 'open' : 'shut'} · relics ${save.ancient.relics.join(',') || '-'}${save.limbo.stuck ? ' · STUCK IN LIMBO' : ''}${LIMBO.way && LIMBO.way.carry ? ' · carrying lily' : ''} · escapes ${save.limbo.escaped || 0}`;
+}
+function devTp(dim, x, z) {
+  if (player.mount) dismount(true);
+  if (DIM !== dim) setDimension(dim);
+  const P = player;
+  P.pos.set(x, 0, z); P.pos.y = groundAt(x, z, getHeight(x, z) + 2.5); resolveCollisions(P.pos, 0.45, P.pos.y);
+  P.vel.set(0, 0, 0); P.gliding = false; P.swimming = false; P.state = 'normal'; P.dead = false; resetPose();
+  P.R.root.position.copy(P.pos); cam.target.set(P.pos.x, P.pos.y + 1.6, P.pos.z);
+  if (dim === 'over') revealFog(x, z, 90);
+}
+function devNearestHeart() {
+  const from = DIM === 'bliss' ? player.pos : BLISS.spawn;
+  const h = BLISS.hearts.filter(h => !h.awake).sort((a, b) => a.pos.distanceTo(from) - b.pos.distanceTo(from))[0];
+  if (h) devTp('bliss', h.pos.x + 5, h.pos.z + 5);
+}
+function devAdopt(kind) {
+  if (DIM !== 'bliss') devTp('bliss', BLISS.spawn.x, BLISS.spawn.z);
+  const a = spawnBlissAnimal(kind, player.pos.clone().add(new V3(rr(-3, 3), 0, rr(-3, 3))));
+  a.friend = Infinity; a.flee = 0;
+  if (!save.bliss.pets.includes(kind)) save.bliss.pets.push(kind);
+  UI.emote(a.pos.clone().add(new V3(0, 1.4, 0)), 'heartE'); AUDIO.chirp(kind); writeSave();
+}
+function devRelease() { for (const a of BLISS.animals) if (a.friend > 0) { a.friend = 0; a.home.copy(a.pos); } }
+function devGive(filter, n) {
+  for (const k of Object.keys(ITEMS)) if (filter(k)) save.inv[k] = (save.inv[k] || 0) + n;
+  devDone();
+}
+function devDone() {
+  writeSave();
+  if (UI.el.craft.classList.contains('on')) UI.renderCraft();
+  if (UI.el.inv.classList.contains('on')) UI.renderInventory();
+}
+function devWake(h) {
+  if (DIM !== 'bliss') { awakenHeart(h, true); if (!save.bliss.hearts.includes(h.id)) save.bliss.hearts.push(h.id); blissUpload(); refreshBlissEnv(); writeSave(); }
+  else awakenHeart(h);
+}
+function devTime(t) { DAY.t = t; if (DIM === 'over') refreshEnv(); }
+function devRevealFog() { for (let z = -HALF; z <= HALF; z += 80) for (let x = -HALF; x <= HALF; x += 80) revealFog(x, z, 90); writeSave(); }
+/* =========================================================================
+   The Dimensional Limbo: the red place between the worlds.
+   Every trip through a portal strains the rift, and the strain fades only
+   slowly. Cross too often and the rift tears: you fall into the Limbo
+   instead, and you stay there forever and ever. There is no way out. The
+   portals you see hang always out of reach, mirages fall apart when you
+   touch them, and the land loops back on itself. Almost no way out...
+   The secret: somewhere near the edge, behind the spires, one golden lily
+   still grows. Pick it, plant it at the heart of the stone circle, and a
+   true portal opens home. Nothing points to it, except one lost traveller
+   who looks up toward it when you speak to them.
+   ========================================================================= */
+const LIMBO = {
+  scene: new THREE.Scene(), interact: [], dyn: [], lost: [], frags: [], spawn: new V3(0, 0, 0),
+  sunDir: new V3(-0.25, 0.22, -0.94).normalize(), mirage: null, mirageT: 20, wrapR: 125, hud: null,
+};
+const LHALF = 180, LSEG = 144, LCELL = LHALF * 2 / LSEG, LNV = LSEG + 1;
+const L_HEIGHTS = new Float32Array(LNV * LNV);
+const COLL_LIMBO = new Map();
+// the rift: each crossing adds 1; it fades by 1 every RIFT_DECAY seconds; at LIMBO_AT you fall in
+const LIMBO_AT = 6, RIFT_DECAY = 120;
+const RIFT_U = { value: 0 };
+
+function limboHeightAt(x, z) {
+  const gx = clamp((x + LHALF) / LCELL, 0, LSEG - 0.0001), gz = clamp((z + LHALF) / LCELL, 0, LSEG - 0.0001);
+  const ix = Math.floor(gx), iz = Math.floor(gz), fx = gx - ix, fz = gz - iz, i = iz * LNV + ix;
+  return lerp(lerp(L_HEIGHTS[i], L_HEIGHTS[i + 1], fx), lerp(L_HEIGHTS[i + LNV], L_HEIGHTS[i + LNV + 1], fx), fz);
+}
+function limboComputeHeight(x, z) {
+  let h = 6 + fbm(x * 0.012 + 11, z * 0.012 - 4, 3) * 9;
+  h += Math.sin(x * 0.07 + Math.sin(z * 0.03) * 2) * 1.2 + Math.cos(z * 0.05 + x * 0.01) * 0.9; // slow red dunes
+  h += Math.max(0, ridged(x * 0.02 + 3, z * 0.02, 2) - 0.55) * 14;
+  const d = Math.hypot(x, z); h = lerp(h, 6, 1 - sstep(12, 40, d));
+  return Math.max(1, h);
+}
+function withLimbo(fn) { const pd = DIM, pc = COLL; DIM = 'limbo'; COLL = COLL_LIMBO; try { return fn(); } finally { DIM = pd; COLL = pc; } }
+
+// ---------- the rift strain ----------
+function riftStrain() {
+  const L = save.limbo, now = Date.now();
+  if (L.at) L.strain = Math.max(0, L.strain - (now - L.at) / 1000 / RIFT_DECAY);
+  L.at = now; return L.strain;
+}
+// called from crossPortal: returns the dimension you really arrive in
+function strainRift(to) {
+  const s = riftStrain() + (hasRelic('anchor') ? 0.5 : 1); save.limbo.strain = s;  // the Makers' Rift Anchor halves the strain
+  if (s >= LIMBO_AT - 0.5) return 'limbo';
+  const lvl = Math.round(s);
+  if (lvl >= 3) {
+    // the warnings get louder: the flash turns red, the world shudders
+    setTimeout(() => { UI.toast('portal', '!'.repeat(lvl - 2)); AUDIO.riftWarn(lvl - 2); cam.shake = 0.3 + (lvl - 2) * 0.25; UI.flash(0.35 + (lvl - 3) * 0.2, 0.2, '#c0180c'); setTimeout(() => UI.flash(0, 1.4), 220); }, 1300);
+  }
+  return to;
+}
+function updateRift() { RIFT_U.value += (clamp(riftStrain() / LIMBO_AT) - RIFT_U.value) * 0.05; }
+
+// ---------- falling in, and (dev only) climbing out ----------
+function fallIntoLimbo(fromLoad) {
+  const L = save.limbo;
+  if (!L.stuck) { L.stuck = true; L.since = Date.now(); }
+  setDimension('limbo');
+  if (!fromLoad) resetStorm();
+  LIMBO.wear = 0; syncLimboState();
+  const s = LIMBO.spawn;
+  player.pos.set(s.x, groundAt(s.x, s.z, s.y + 3), s.z); player.vel.set(0, 0, 0);
+  player.gliding = false; player.swimming = false; player.state = 'normal'; resetPose();
+  player.yaw = Math.PI; cam.yaw = 0; player.R.root.position.copy(player.pos);
+  cam.target.set(player.pos.x, player.pos.y + 1.6, player.pos.z);
+  lastRegion = 'limbo'; pendingRegion = '';
+  setTimeout(() => UI.region(REGIONS.limbo), fromLoad ? 1400 : 900);
+  if (!fromLoad) { AUDIO.limboFall(); cam.shake = 1.2; UI.flash(1, 0.01, '#a00c06'); setTimeout(() => UI.flash(0, 3.5), 120); setTimeout(() => UI.seal('infinity'), 2600); }
+  writeSave();
+}
+function leaveLimbo() { // tester panel only
+  LIMBO.beaconT = 0;
+  const W = LIMBO.way; W.carry = false; W.taken = false; W.lily.visible = true; if (W.portal) { W.portal.removeFromParent(); W.portal = null; } W.open = false;
+  const L = save.limbo; L.stuck = false; L.strain = 0; L.at = Date.now();
+  L.remnants = false; resetStorm(); if (L.lilyDead) restoreLily();
+  setDimension('over');
+  const s = guild.door.clone().add(new V3(0, 0, 7));
+  player.pos.set(s.x, getHeight(s.x, s.z), s.z); player.vel.set(0, 0, 0); resetPose();
+  player.R.root.position.copy(player.pos); cam.target.set(player.pos.x, player.pos.y + 1.6, player.pos.z);
+  lastRegion = 'village'; UI.region(REGIONS.village); writeSave();
+}
+
+// ---------- building the red place ----------
+const _lc = new THREE.Color(), _lc2 = new THREE.Color();
+function buildLimbo() {
+  withLimbo(() => {
+    const S = LIMBO.scene, N = LNV * LNV;
+    for (let iz = 0; iz < LNV; iz++) for (let ix = 0; ix < LNV; ix++) L_HEIGHTS[iz * LNV + ix] = limboComputeHeight(-LHALF + ix * LCELL, -LHALF + iz * LCELL);
+    const pos = new Float32Array(N * 3), nrm = new Float32Array(N * 3), colr = new Float32Array(N * 3), grass = new Uint8Array(N * 4), n = new V3();
+    const lNormal = (x, z) => n.set(limboHeightAt(x - LCELL, z) - limboHeightAt(x + LCELL, z), 2 * LCELL, limboHeightAt(x, z - LCELL) - limboHeightAt(x, z + LCELL)).normalize();
+    const deep = col(0x4a0a0a), mid = col(0x8e1c14), pale = col(0xc8483a), crack = col(0x140404);
+    for (let iz = 0; iz < LNV; iz++) for (let ix = 0; ix < LNV; ix++) {
+      const i = iz * LNV + ix, x = -LHALF + ix * LCELL, z = -LHALF + iz * LCELL;
+      pos[i * 3] = x; pos[i * 3 + 1] = L_HEIGHTS[i]; pos[i * 3 + 2] = z;
+      lNormal(x, z); nrm[i * 3] = n.x; nrm[i * 3 + 1] = n.y; nrm[i * 3 + 2] = n.z;
+      const n1 = noise(x * 0.03, z * 0.03) * 0.5 + 0.5, n2 = noise(x * 0.13 + 4, z * 0.13) * 0.5 + 0.5;
+      _lc.copy(deep).lerp(mid, n1).lerp(pale, sstep(0.6, 0.95, n2) * 0.5);
+      const vein = 1 - sstep(0.0, 0.03, Math.abs(noise(x * 0.025 - 7, z * 0.025 + 2)));
+      _lc.lerp(crack, vein * 0.7).lerp(_lc2.setRGB(1, 0.16, 0.06), vein * vein * 0.6);
+      colr[i * 3] = _lc.r; colr[i * 3 + 1] = _lc.g; colr[i * 3 + 2] = _lc.b;
+      _lc.setRGB(0.62, 0.07, 0.05).lerp(_lc2.setRGB(0.95, 0.3, 0.2), n2 * 0.7);
+      grass[i * 4] = Math.sqrt(_lc.r) * 255; grass[i * 4 + 1] = Math.sqrt(_lc.g) * 255; grass[i * 4 + 2] = Math.sqrt(_lc.b) * 255;
+      grass[i * 4 + 3] = clamp((n.y - 0.75) * 5) * (1 - vein) * (0.55 + 0.45 * n1) * 255;
+    }
+    const geo = new THREE.BufferGeometry();
+    const idx = new Uint32Array(LSEG * LSEG * 6); let k = 0;
+    for (let iz = 0; iz < LSEG; iz++) for (let ix = 0; ix < LSEG; ix++) { const a = iz * LNV + ix, b = a + 1, c = a + LNV, d = c + 1; idx[k++] = a; idx[k++] = c; idx[k++] = b; idx[k++] = b; idx[k++] = c; idx[k++] = d; }
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
+    geo.setAttribute('color', new THREE.BufferAttribute(colr, 3)); geo.setIndex(new THREE.BufferAttribute(idx, 1)); geo.computeBoundingSphere();
+    const tmat = atmos(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0 }), {
+      fColor: `float tn = aw_noise(vWPos.xz*0.5)*0.5 + aw_noise(vWPos.xz*2.3)*0.3; diffuseColor.rgb *= 0.8 + 0.35*tn; /*limbo*/`,
+    });
+    const terr = new THREE.Mesh(geo, tmat); terr.receiveShadow = true; S.add(terr);
+    const hTex = new THREE.DataTexture(L_HEIGHTS, LNV, LNV, THREE.RedFormat, THREE.FloatType); hTex.magFilter = hTex.minFilter = THREE.NearestFilter; hTex.needsUpdate = true;
+    const gTex = new THREE.DataTexture(grass, LNV, LNV, THREE.RGBAFormat, THREE.UnsignedByteType); gTex.magFilter = gTex.minFilter = THREE.LinearFilter; gTex.needsUpdate = true;
+    const zero = new THREE.DataTexture(new Uint8Array(16), 2, 2, THREE.RGBAFormat); zero.needsUpdate = true;
+    LIMBO.glsl = terrainGLSL(LHALF, LCELL, LSEG, LHALF * 2); LIMBO.heightTex = hTex;
+    LIMBO.grass = makeGrass(90000, false, { heightTex: hTex, grassTex: gTex, biomeTex: zero, biomeTex2: zero, glsl: LIMBO.glsl, target: S });
+    // sky, light, particles
+    LIMBO.sky = new THREE.Mesh(new THREE.SphereGeometry(5000, 48, 24), makeLimboSkyMat(1.0)); LIMBO.sky.frustumCulled = false; LIMBO.sky.renderOrder = -10; S.add(LIMBO.sky);
+    const env = new THREE.Scene(); env.add(new THREE.Mesh(new THREE.SphereGeometry(50, 32, 16), makeLimboSkyMat(0.55)));
+    LIMBO.scene.environment = pmrem.fromScene(env, 0.04, 0.1, 200).texture;
+    const s = new THREE.DirectionalLight(0xff6a50, 1.7); s.castShadow = true; s.shadow.mapSize.set(Q.shadow, Q.shadow);
+    Object.assign(s.shadow.camera, { left: -SH, right: SH, top: SH, bottom: -SH, near: 1, far: 700 }); s.shadow.bias = -0.0004; s.shadow.normalBias = 0.06;
+    S.add(s, s.target); LIMBO.sun = s;
+    S.add(new THREE.HemisphereLight(0xff8a70, 0x2a0606, 0.75));
+    LIMBO.sparks = new Particles(3000, true); LIMBO.smoke = new Particles(1000, false);
+    for (const m of [LIMBO.sparks.points, LIMBO.smoke.points]) { m.removeFromParent(); S.add(m); }
+    LIMBO.spawn.set(0, limboHeightAt(0, 0), 0);
+    buildLimboMotes(); buildLimboScenery(); buildLimboLost(); buildLimboMirage(); buildLimboWayOut(); buildTornado(); buildLimboRemnants();
+  });
+}
+function makeLimboSkyMat(scale) {
+  return new THREE.ShaderMaterial({
+    uniforms: { uTime: U.uTime, uSunDir: { value: LIMBO.sunDir }, uScale: { value: scale } },
+    vertexShader: `varying vec3 vDir; void main(){ vDir = position; vec4 p = projectionMatrix * modelViewMatrix * vec4(position,1.); gl_Position = p.xyww; }`,
+    fragmentShader: `uniform float uTime; uniform vec3 uSunDir; uniform float uScale; varying vec3 vDir; ${GLSL_NOISE}
+      void main(){
+        vec3 d = normalize(vDir); float h = d.y;
+        vec3 col = mix(vec3(0.75,0.16,0.08), vec3(0.18,0.02,0.03), pow(clamp(h,0.,1.), 0.55));
+        if (h < 0.0) col = vec3(0.6,0.12,0.07);
+        float sd = dot(d, uSunDir);
+        col += vec3(1.6,0.35,0.15) * pow(max(sd,0.), 18.) * 0.6;
+        col = mix(col, vec3(0.02,0.0,0.0), smoothstep(0.9965, 0.9975, sd));           // the black eclipse
+        col += vec3(2.2,0.4,0.15) * smoothstep(0.993, 0.9965, sd) * (1.0 - smoothstep(0.9965, 0.9975, sd)); // its burning rim
+        vec2 sp = d.xz/(h+0.3); float a = atan(sp.y, sp.x), r = length(sp);
+        float swirl = aw_fbm(vec2(a*2.0 + r*1.5 - uTime*0.02, r*2.0 - uTime*0.01));
+        col = mix(col, col*0.45, smoothstep(0.45, 0.75, swirl) * smoothstep(-0.05, 0.3, h));
+        float cr = 1.0 - smoothstep(0.0, 0.012, abs(aw_noise(sp*1.3 + 7.0)));            // cracks in the sky
+        col += vec3(1.4,0.3,0.12) * cr * smoothstep(0.1, 0.6, h) * (0.6 + 0.4*sin(uTime*0.7 + r*3.0));
+        gl_FragColor = vec4(col * uScale, 1.);
+      }`,
+    side: THREE.BackSide, depthWrite: false,
+  });
+}
+function limboAtmos() {
+  U.uFogCol.value.setRGB(0.5, 0.07, 0.05); U.uFogSun.value.setRGB(1.0, 0.32, 0.14);
+  U.uFogParams.value.x = 0.0065; U.uSunDir.value.copy(LIMBO.sunDir); U.uSunCol.value.setRGB(1.0, 0.4, 0.28);
+  U.uNight.value = 0; U.uGlow.value = 1.6; DAY.exposure = 0.95;
+}
+function placeLimboSun(focus) {
+  const ld = LIMBO.sunDir, s = LIMBO.sun;
+  const lz = ld.clone().negate(), lx = new V3().crossVectors(new V3(0, 1, 0), lz).normalize(), ly = new V3().crossVectors(lz, lx);
+  const texel = (2 * SH) / s.shadow.mapSize.x;
+  const c = new V3().addScaledVector(lx, Math.round(focus.dot(lx) / texel) * texel).addScaledVector(ly, Math.round(focus.dot(ly) / texel) * texel).addScaledVector(lz, focus.dot(lz));
+  s.target.position.copy(c); s.position.copy(c).addScaledVector(ld, 320);
+  LIMBO.sky.position.copy(camera.position);
+}
+function buildLimboMotes() {
+  const N = 1200, g = new THREE.BufferGeometry(), p = new Float32Array(N * 3), r = new Float32Array(N * 4);
+  for (let i = 0; i < N; i++) { p[i * 3] = (Math.random() - 0.5) * 100; p[i * 3 + 2] = (Math.random() - 0.5) * 100; r.set([Math.random(), Math.random(), Math.random(), Math.random()], i * 4); }
+  g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('aRand', new THREE.BufferAttribute(r, 4));
+  const mat = new THREE.ShaderMaterial({
+    uniforms: { uTime: U.uTime, uPlayer: U.uPlayer, uHeightTex: { value: LIMBO.heightTex }, uScale: { value: innerHeight } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    vertexShader: `uniform float uTime; uniform vec3 uPlayer; uniform float uScale; attribute vec4 aRand; varying float vA; varying float vG;
+      ${GLSL_NOISE} ${LIMBO.glsl}
+      void main(){
+        float P = 100.;
+        vec2 rel = mod(position.xz - uPlayer.xz + P*0.5 + vec2(sin(uTime*0.1 + aRand.x*6.)*3., cos(uTime*0.13 + aRand.y*6.)*3.), P) - P*0.5;
+        vec2 xz = uPlayer.xz + rel;
+        float y = terrainH(xz) + mod(aRand.z*20. + uTime*(0.4 + aRand.y*0.8), 20.);   // embers rise, never fall
+        vec4 mv = viewMatrix*vec4(xz.x, y, xz.y, 1.); gl_Position = projectionMatrix*mv;
+        vG = aRand.w; vA = (1.0 - smoothstep(28., 50., length(rel))) * (0.4 + 0.6*sin(uTime*2. + aRand.x*40.)*0.5 + 0.3);
+        gl_PointSize = mix(1.5, 3.4, aRand.y) * uScale / max(-mv.z, 1.0) * 0.06;
+      }`,
+    fragmentShader: `varying float vA; varying float vG; void main(){ float d = length(gl_PointCoord - 0.5); gl_FragColor = vec4(mix(vec3(1.6,0.25,0.08), vec3(2.0,0.9,0.4), step(0.92, vG)) * smoothstep(0.5, 0.0, d) * vA, 1.); }`,
+  });
+  LIMBO.motes = new THREE.Points(g, mat); LIMBO.motes.frustumCulled = false; LIMBO.motes.renderOrder = 8; LIMBO.scene.add(LIMBO.motes);
+}
+function buildLimboScenery() {
+  const B = new Batch(), R = mulberry32(6666), r = (a, b) => a + (b - a) * R();
+  const black = col(0x120808), red = col(0x6a1410);
+  // obsidian spires with burning tips
+  for (let i = 0; i < 46; i++) {
+    const a = r(0, TAU), d = r(30, 165), x = Math.cos(a) * d, z = Math.sin(a) * d, y = limboHeightAt(x, z), h = r(6, 22), w = r(0.8, 2.2);
+    const F = new Frame(B, x, y - 0.5, z, r(0, TAU));
+    F.cone(w, h, 5, 0, h / 2, 0, i % 4 ? black : red, { rz: r(-0.15, 0.15), solid: true });
+    F.sphere(w * 0.3, 0, h - 0.3, 0, col(0xff3a1a), { glow: 3, detail: 0 });
+    addCollider({ x, z, r: w * 0.8, tall: true });
+  }
+  // half-buried pieces of broken portal rings: the ruins of others who crossed too often
+  LIMBO.ruins = [];
+  for (let i = 0; i < 9; i++) {
+    const a = i / 9 * TAU + r(0, 0.5), d = r(40, 118), x = Math.cos(a) * d, z = Math.sin(a) * d, y = limboHeightAt(x, z);
+    { const px = x - Math.cos(a) * 4.2, pz = z - Math.sin(a) * 4.2; LIMBO.ruins.push(new V3(px, limboHeightAt(px, pz), pz)); }
+    const F = new Frame(B, x, y - r(1, 3), z, r(0, TAU));
+    F.put(new THREE.TorusGeometry(5.4, 0.7, 8, 24, r(1.6, 3.4)), black, 0, 0, 0, { rx: r(-0.3, 0.3) });
+    for (let k = 0; k < 5; k++) F.cone(0.3, 1.6, 5, Math.cos(k * 0.6) * 6.2, Math.sin(k * 0.6) * 6.2, 0, red, { rz: k * 0.6 - Math.PI / 2 });
+    addCollider({ x, z, r: 2.5, top: y + 3 });
+  }
+  // a stone circle at the centre where the lost arrive
+  for (let k = 0; k < 9; k++) { const a = k / 9 * TAU, x = Math.cos(a) * 15, z = Math.sin(a) * 15, h = r(2.5, 5), F = new Frame(B, x, limboHeightAt(x, z) - 0.3, z, -a); F.box(1.3, h, 0.9, 0, h / 2, 0, black, { rz: r(-0.2, 0.2), solid: true }); addCollider({ x, z, r: 0.85, tall: true }); }
+  for (const m of B.build(true)) { m.removeFromParent(); LIMBO.scene.add(m); }
+  // floating pieces of both worlds, torn loose and turning slowly overhead
+  const mk = (geo, tint) => { const gg = geo.clone(); if (tint) whiten(gg, tint); return new THREE.Mesh(gg, natureMat); };
+  const memories = [[makeTree('sakura', 0, 41), null], [makeTree('dead', 0, 154), col(0xf0eee6)], [makeTree('mushroom', 0, 161), null], [makeTree('pine', 0, 12), null], [makeTree('dead', 0, 155), col(0xf0eee6)], [makeTree('amber', 0, 33), null]];
+  for (let i = 0; i < 12; i++) {
+    const g = new THREE.Group(); const a = i / 12 * TAU, d = r(50, 140);
+    const rock = new THREE.Mesh(makeRock(0, 300 + i), natureMat); rock.scale.set(r(4, 7), r(2.5, 4), r(4, 7)); rock.rotation.x = Math.PI; g.add(rock);
+    const [tg, tint] = memories[i % memories.length]; const tree = mk(tg, tint); tree.position.y = 0.4; tree.scale.setScalar(r(0.8, 1.3)); g.add(tree);
+    g.position.set(Math.cos(a) * d, r(28, 80), Math.sin(a) * d); g.rotation.set(r(-0.4, 0.4), r(0, TAU), r(-0.4, 0.4));
+    LIMBO.scene.add(g); LIMBO.frags.push({ g, base: g.position.y, spin: r(-0.05, 0.05), ph: r(0, 10) });
+  }
+  // the two real portals: always on the horizon, always out of reach
+  LIMBO.far = [];
+  for (const [inv, ang] of [[false, 0.6], [true, 0.6 + Math.PI]]) {
+    const grp = new THREE.Group();
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(5.4, 0.75, 8, 40), M(0x0a0606));
+    const disc = new THREE.Mesh(new THREE.CircleGeometry(4.75, 48), portalMat(inv)); disc.renderOrder = 4;
+    grp.add(ring, disc); grp.scale.setScalar(3); LIMBO.scene.add(grp); LIMBO.far.push({ grp, ang });
+  }
+}
+function buildLimboLost() {
+  const R = mulberry32(999);
+  const coats = [0x2a0808, 0x3a0c10, 0x1a0606, 0x4a1a14];
+  for (let i = 0; i < 10; i++) {
+    const a = i / 10 * TAU + R(), d = i < 3 ? 8 + R() * 4 : 25 + R() * 90;
+    const x = Math.cos(a) * d, z = Math.sin(a) * d;
+    const Rg = makeHumanoid({ race: 'human', ...randomLook(R, { coat: coats[i % 4], coat2: 0x120404, trim: 0x8a2a1a, hair: [0x2a0a0a, 0xd8d0c8, 0x4a1a10][i % 3], eye: 0xff2a1a, hat: i % 3 === 0 ? 'brim' : null, hatC: 0x1a0606 }) });
+    Rg.root.position.set(x, limboHeightAt(x, z), z); LIMBO.scene.add(Rg.root);
+    const lost = { R: Rg, pos: Rg.root.position, yaw: R() * TAU, sit: i % 2 === 0, ph: R() * 10, look: 0 };
+    Rg.root.rotation.y = lost.yaw; LIMBO.lost.push(lost);
+    addCollider({ x, z, r: 0.45, top: lost.pos.y + 1.6 });
+    const clue = i === 0;
+    LIMBO.interact.push({ pos: lost.pos, r: 2.8, icon: 'hand', ok: () => true, act: () => {
+      lost.look = clue ? 5 : 3; AUDIO.lostSigh();
+      // this one still remembers: they turn toward the lily and show it to you
+      if (clue && !LIMBO.way.carry && !LIMBO.way.open) { lost.lookAt = LIMBO.way.seedPos; UI.emote(lost.pos.clone().add(new V3(0, lost.sit ? 1.8 : 2.6, 0)), 'heartseed'); }
+      else UI.emote(lost.pos.clone().add(new V3(0, lost.sit ? 1.8 : 2.6, 0)), 'infinity');
+    } });
+  }
+}
+function buildLimboMirage() {
+  const grp = new THREE.Group();
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(2.7, 0.35, 8, 32), M(0x1a0808));
+  const disc = new THREE.Mesh(new THREE.CircleGeometry(2.4, 40), portalMat(Math.random() < 0.5)); disc.renderOrder = 4;
+  grp.add(ring, disc); grp.visible = false; LIMBO.scene.add(grp); LIMBO.mirage = { grp, disc, life: 0 };
+}
+
+// ---------- the endless days ----------
+function updateLimbo(dt, t) {
+  const P = player, L = save.limbo;
+  L.time = (L.time || 0) + dt;
+  // walk too far and the land folds: you come back in from the other side
+  const d = Math.hypot(P.pos.x, P.pos.z);
+  if (d > LIMBO.wrapR) {
+    const k = -(LIMBO.wrapR - 6) / d; P.pos.x *= k; P.pos.z *= k; P.pos.y = groundAt(P.pos.x, P.pos.z, getHeight(P.pos.x, P.pos.z) + 3);
+    if (P.mount) dismount(true);
+    UI.flash(0.6, 0.05, '#7a0a04'); setTimeout(() => UI.flash(0, 1.2), 80); AUDIO.limboWrap(); cam.target.set(P.pos.x, P.pos.y + 1.6, P.pos.z);
+  }
+  // the real portals recede as you walk
+  for (const f of LIMBO.far) { f.grp.position.set(P.pos.x + Math.cos(f.ang) * 260, 70 + Math.sin(t * 0.2 + f.ang) * 4, P.pos.z + Math.sin(f.ang) * 260); f.grp.lookAt(P.pos.x, 40, P.pos.z); }
+  for (const f of LIMBO.frags) { f.g.rotation.y += f.spin * dt; f.g.position.y = f.base + Math.sin(t * 0.25 + f.ph) * 2; }
+  for (const l of LIMBO.lost) {
+    const R = l.R; l.ph += dt; l.look = Math.max(0, l.look - dt);
+    if (l.sit) {
+      R.hips.position.y = R.hips.userData.baseY - 0.48;
+      R.legL.rotation.x = R.legR.rotation.x = -1.45; R.shinL.rotation.x = R.shinR.rotation.x = 1.45;
+      R.armL.rotation.x = R.armR.rotation.x = -0.9; R.foreL.rotation.x = R.foreR.rotation.x = -1.3;
+      R.torso.rotation.x = 0.45 + Math.sin(l.ph * 0.8) * 0.03;
+    } else { animateRig(R, dt, 0, t); R.torso.rotation.x = 0.25; R.root.rotation.z = Math.sin(l.ph * 0.5) * 0.03; }
+    R.head.rotation.x = l.look > 0 ? 0 : 0.55;
+    const lt = l.lookAt && l.look > 0 ? l.lookAt : P.pos;
+    if (l.look > 0) { R.head.rotation.y = clamp(angDiff(l.yaw, Math.atan2(lt.x - l.pos.x, lt.z - l.pos.z)), -1.2, 1.2); if (l.lookAt) { R.armR.rotation.x = -1.5; R.armR.rotation.y = R.head.rotation.y; R.torso.rotation.x = 0.05; } }
+    else { R.head.rotation.y *= 0.95; if (l.lookAt) { l.lookAt = null; R.armR.rotation.y = 0; } }
+  }
+  updateLimboWayOut(dt, t); updateBeacon(dt, t); limboWear(dt); updateStorm(dt, t); updateRemnants(dt, t);
+  // a way out appears... it is never real
+  const m = LIMBO.mirage;
+  if (!m.grp.visible && !LIMBO.way.open) {
+    LIMBO.mirageT -= dt;
+    if (LIMBO.mirageT <= 0) {
+      const a = Math.atan2(-Math.sin(cam.yaw), -Math.cos(cam.yaw)) + rr(-0.6, 0.6), dd = rr(28, 45), x = P.pos.x + Math.sin(a) * dd, z = P.pos.z + Math.cos(a) * dd;
+      m.grp.position.set(x, getHeight(x, z) + 3.2, z); m.grp.lookAt(P.pos.x, m.grp.position.y, P.pos.z); m.grp.visible = true; m.life = 30; m.grp.scale.setScalar(0.01);
+    }
+  } else {
+    m.life -= dt; const s = Math.min(1, (30 - m.life) / 1.5) * Math.min(1, m.life / 1.5); m.grp.scale.setScalar(Math.max(0.01, s));
+    if (Math.random() < dt * 12) sparks.spawn(m.grp.position.x + rr(-2, 2), m.grp.position.y + rr(-2, 2), m.grp.position.z + rr(-2, 2), 0, rr(0.2, 1), 0, new THREE.Color(2.4, 0.5, 0.2), 0.25, 1.2);
+    if (m.grp.position.distanceTo(P.pos.clone().add(new V3(0, 1.5, 0))) < 3.2) {
+      // it shatters the moment you touch it
+      m.grp.visible = false; LIMBO.mirageT = rr(35, 70);
+      sparks.burst(m.grp.position.clone(), 140, new THREE.Color(3, 0.5, 0.2), 10, 0.5, 1.5, 0, 2);
+      AUDIO.limboWrap(); AUDIO.lostSigh(); cam.shake = 0.5; UI.flash(0.5, 0.05, '#a00c06'); setTimeout(() => UI.flash(0, 1.4), 80);
+      UI.toast('infinity', '');
+    } else if (m.life <= 0) { m.grp.visible = false; LIMBO.mirageT = rr(25, 50); }
+  }
+  if (Math.random() < dt * 3) { const a = rr(0, TAU), r = rr(5, 40); smoke.spawn(P.pos.x + Math.cos(a) * r, getHeight(P.pos.x + Math.cos(a) * r, P.pos.z + Math.sin(a) * r) + 0.3, P.pos.z + Math.sin(a) * r, rr(-0.3, 0.3), rr(0.3, 0.8), rr(-0.3, 0.3), new THREE.Color(0.35, 0.05, 0.04), rr(2, 4), rr(3, 6)); }
+  updateLimboHud();
+}
+function updateLimboHud() {
+  if (!LIMBO.hud) { const el = document.createElement('div'); el.id = 'limboHud'; el.innerHTML = `<div class="lrow"><div class="ic">${ICONS.infinity}</div><b class="el"></b></div><div class="lrow storm"><div class="ic si"></div><b class="cd"></b></div>`; document.getElementById('hud').appendChild(el); LIMBO.hud = el; }
+  LIMBO.hud.style.display = '';
+  const fmt = (v) => { const s = Math.max(0, Math.floor(v)); return `${Math.floor(s / 3600) ? Math.floor(s / 3600) + ':' : ''}${String(Math.floor(s / 60) % 60).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`; };
+  LIMBO.hud.querySelector('.el').textContent = fmt(save.limbo.time || 0);
+  const S = stormState(), row = LIMBO.hud.querySelector('.storm'), si = row.querySelector('.si');
+  const icon = S.phase === 'calm' ? 'hourglass' : 'tornado';
+  if (si._i !== icon) { si._i = icon; si.innerHTML = ICONS[icon]; }
+  row.style.display = LIMBO.way.open ? 'none' : '';
+  row.className = 'lrow storm ' + S.phase + (S.phase === 'wait' && S.t < 30 ? ' soon' : '');
+  row.querySelector('.cd').textContent = fmt(S.t);
+}
+function limboCompassMarks() {
+  const m = [];
+  for (const f of LIMBO.far) m.push({ p: f.grp.position, icon: 'portal', c: '#ff6a50', dim: true });
+  const bt = beaconTarget(); if (bt) m.push({ p: bt, icon: 'blissbeacon', c: '#ffe9a8' });
+  if (LIMBO.mirage.grp.visible) m.push({ p: LIMBO.mirage.grp.position, icon: 'portal', c: '#ffb0a0' });
+  return m;
+}
+
+// ---------- the hidden way out ----------
+function buildLimboWayOut() {
+  const W = LIMBO.way = { carry: false, open: false, taken: false, portal: null };
+  // behind a knot of spires, near the edge, where nobody walks
+  const a = 2.35, d = 104, x = Math.cos(a) * d, z = Math.sin(a) * d, y = limboHeightAt(x, z);
+  W.seedPos = new V3(x, y, z);
+  const B = new Batch(), F = new Frame(B, x, y - 0.4, z, a);
+  for (const [ox, oz, h] of [[-3, 1.5, 14], [2.5, 2, 18], [0, -3, 11], [-1, 3.5, 9]]) { F.cone(1.4, h, 5, ox, h / 2, oz, col(0x120808), { solid: true }); const w = F.world(ox, 0, oz); addCollider({ x: w.x, z: w.z, r: 1.1, tall: true }); }
+  for (const m of B.build(true)) { m.removeFromParent(); LIMBO.scene.add(m); }
+  const lily = new THREE.Group(); lily.position.set(x + 0.5, y, z + 0.5);
+  const geo = makeHerbGeo('ghostlily'); const c = geo.attributes.color; for (let i = 0; i < c.count; i++) c.setXYZ(i, c.getX(i) * 1.1, c.getY(i) * 0.95, c.getZ(i) * 0.55);
+  lily.add(new THREE.Mesh(geo, natureMat));
+  const glow = new THREE.Mesh(new THREE.IcosahedronGeometry(0.09, 1), new THREE.MeshBasicMaterial({ color: new THREE.Color(2.6, 2.0, 0.8) })); glow.position.y = 0.75; lily.add(glow);
+  LIMBO.scene.add(lily); W.lily = lily;
+  LIMBO.interact.push({ pos: lily.position, r: 2.2, icon: 'sickle', hold: () => true, holdTime: 1.4, holdSpread: 0.5, holdColor: new THREE.Color(2.6, 2.0, 0.8), ok: () => !W.taken, act: () => {
+    W.taken = true; W.carry = true; lily.visible = false;
+    UI.toast('heartseed', '+1'); AUDIO.bloom(); sparks.burst(lily.position.clone().add(new V3(0, 0.7, 0)), 60, new THREE.Color(3, 2.4, 1), 4, 0.4, 1.4, -1, 2);
+  } });
+  // the heart of the stone circle, where it must be planted
+  W.heart = new V3(0, limboHeightAt(0, 0), 0);
+  LIMBO.interact.push({ pos: W.heart, r: 3.6, icon: 'heartseed', ok: () => W.carry && !W.open, act: openTruePortal });
+}
+function openTruePortal() {
+  const W = LIMBO.way; W.carry = false; W.open = true;
+  save.limbo.strain = 0; save.limbo.at = Date.now(); RIFT_U.value = 0;
+  LIMBO.mirage.grp.visible = false;
+  const grp = new THREE.Group(); grp.position.copy(W.heart).add(new V3(0, 4.4, 0));
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(4.2, 0.5, 10, 48), M(0xffd27a, { glow: 2.2 }));
+  const disc = new THREE.Mesh(new THREE.CircleGeometry(3.8, 48), portalMat(true)); disc.renderOrder = 4;
+  grp.add(ring, disc); grp.lookAt(player.pos.x, grp.position.y, player.pos.z); grp.scale.setScalar(0.01); LIMBO.scene.add(grp); W.portal = grp; W.grow = 0;
+  AUDIO.bloom(); AUDIO.portal(); cam.shake = 0.6;
+  UI.flash(0.7, 0.05, '#fff2c8'); setTimeout(() => UI.flash(0, 2), 100);
+  sparks.burst(grp.position.clone(), 300, new THREE.Color(3, 2.6, 1.4), 16, 0.7, 2.5, 0, 2);
+}
+function updateLimboWayOut(dt, t) {
+  const W = LIMBO.way, P = player;
+  if (!W.taken) { W.lily.children[1].scale.setScalar(1 + Math.sin(t * 2.2) * 0.3); if (P.pos.distanceTo(W.lily.position) < 30 && Math.random() < dt * 3) sparks.spawn(W.lily.position.x + rr(-0.3, 0.3), W.lily.position.y + 0.8, W.lily.position.z + rr(-0.3, 0.3), 0, rr(0.3, 0.8), 0, new THREE.Color(2.6, 2.0, 0.8), 0.15, 1.6, -0.2); }
+  if (W.carry && Math.random() < dt * 14) sparks.spawn(P.pos.x + rr(-0.3, 0.3), P.pos.y + rr(0.6, 1.4), P.pos.z + rr(-0.3, 0.3), rr(-0.3, 0.3), rr(0.2, 0.8), rr(-0.3, 0.3), new THREE.Color(3, 2.3, 0.9), 0.18, 1.1);
+  if (W.open && W.portal) {
+    W.grow = Math.min(1, W.grow + dt * 0.6); W.portal.scale.setScalar(Math.max(0.01, sstep(0, 1, W.grow)));
+    W.portal.rotation.z += dt * 0.2;
+    if (Math.random() < dt * 20) sparks.spawn(W.portal.position.x + rr(-4, 4), W.portal.position.y + rr(-4, 4), W.portal.position.z + rr(-4, 4), 0, rr(0.2, 1.2), 0, new THREE.Color().setHSL(Math.random(), 0.8, 0.6).multiplyScalar(3), 0.3, 1.4);
+    if (W.grow >= 1 && Math.hypot(P.pos.x - W.portal.position.x, P.pos.z - W.portal.position.z) < 2.0 && Math.abs(P.pos.y + 1 - W.portal.position.y) < 5) escapeLimbo();
+  }
+}
+function escapeLimbo() {
+  LIMBO.beaconT = 0;
+  const W = LIMBO.way, L = save.limbo;
+  W.open = false; W.taken = false; W.lily.visible = true; W.portal.removeFromParent(); W.portal = null;
+  L.stuck = false; L.strain = 0; L.at = Date.now(); L.escaped = (L.escaped || 0) + 1;
+  L.remnants = false; resetStorm(); if (L.lilyDead) restoreLily();
+  UI.flash(1, 0.4, '#fff6e0'); AUDIO.portal();
+  setTimeout(() => {
+    setDimension('over');
+    const at = BLISS.overExit;
+    player.pos.set(at.x, groundAt(at.x, at.z, at.y + 3), at.z); player.vel.set(0, 0, 0); resetPose();
+    player.yaw = BLISS.portalYaw; cam.yaw = player.yaw + Math.PI; player.R.root.position.copy(player.pos);
+    cam.target.set(player.pos.x, player.pos.y + 1.6, player.pos.z);
+    UI.flash(0, 2.4); lastRegion = 'portal'; pendingRegion = ''; setTimeout(() => UI.region(REGIONS.portal), 900);
+    if (L.escaped === 1) { save.renown += 5; setTimeout(() => { UI.seal('infinity'); UI.toast('renown', '+5'); AUDIO.rankUp(); }, 2200); }
+    writeSave();
+  }, 500);
+}
+
+// ---------- the Bliss Beacon ----------
+// Merged from a ghost-lily and sun-amber (and given for waking every Dormant Heart).
+// Outside the Limbo it calms the rift: your portal strain drops to nothing.
+// Inside the Limbo it remembers the way: a golden pillar of light, and a mark on the
+// compass, shows where the hidden lily grows and then where it must be planted.
+const beaconMat = new THREE.ShaderMaterial({
+  uniforms: { uTime: U.uTime }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+  vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
+  fragmentShader: `uniform float uTime; varying vec2 vUv; void main(){ float s = 0.6 + 0.4*sin(vUv.y*60. - uTime*4.); float a = (1.0 - vUv.y) * smoothstep(0.0, 0.02, vUv.y) * s; gl_FragColor = vec4(vec3(1.6,1.25,0.6) * a * 0.7, 1.); }`,
+});
+function beaconTarget() {
+  const W = LIMBO.way; if (!W || !(LIMBO.beaconT > 0) || W.open) return null;
+  if (save.limbo.lilyDead) return W.seedPos;
+  return W.carry ? W.heart : W.taken ? null : W.seedPos;
+}
+function useBlissBeacon() {
+  const P = player;
+  if (DIM === 'limbo') {
+    if (LIMBO.way.open) return false;
+    LIMBO.beaconT = 180;
+    if (!LIMBO.beam) { LIMBO.beam = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 1.4, 260, 12, 1, true), beaconMat); LIMBO.beam.geometry.translate(0, 130, 0); LIMBO.scene.add(LIMBO.beam); }
+    AUDIO.bloom(); cam.shake = 0.3;
+  } else {
+    if (riftStrain() < 0.5) return false; // the rift is already quiet
+    save.limbo.strain = 0; save.limbo.at = Date.now();
+    AUDIO.bloom(); UI.flash(0.5, 0.05, '#fff2c8'); setTimeout(() => UI.flash(0, 1.6), 80);
+  }
+  sparks.burst(P.pos.clone().add(new V3(0, 1.4, 0)), 90, new THREE.Color(3, 2.5, 1.2), 7, 0.5, 1.6, -1, 2);
+  if (!save.beaconSeen) { save.beaconSeen = true; UI.seal('blissbeacon'); }
+  return true;
+}
+function updateBeacon(dt) {
+  LIMBO.beaconT = Math.max(0, (LIMBO.beaconT || 0) - dt);
+  const tgt = beaconTarget();
+  if (LIMBO.beam) { LIMBO.beam.visible = !!tgt; if (tgt) LIMBO.beam.position.set(tgt.x, tgt.y, tgt.z); }
+}
+/* =========================================================================
+   The First Makers: an ancient civilization that built the portals long
+   before the guild, and hid what was left of their craft beneath the
+   Lumen Tree.
+
+   The trail, which nothing on the HUD gives away:
+     1. A worn rune stone half-buried in the Lumen Tree's roots, on the
+        village side, glimmering faintly. Touching it shows a glyph and
+        points to the next stone.
+     2. A rune stone on top of the nearest floating island.
+     3. A rune stone in the heart of the Pale Grove, in the Blissless.
+     4. A sealed door in the hill on the far side of the Lumen Tree, which
+        looks like rock. It has three stone dials: turn each to the glyph
+        its stone showed and the door sinks into the ground.
+   Inside, the Vault of the First Makers holds their oldest technology:
+   an orrery, a guardian automaton, gears, a star map, the first portal,
+   murals of their story, and three relics:
+     Aegis Sun   - a warding light: you can survive the Limbo, which now
+                   wears down anyone without it.
+     Skyfin      - ether fins: hold Space to soar freely in the Blissless.
+     Rift Anchor - halves the strain every portal crossing puts on the rift.
+   ========================================================================= */
+const ANC = { runes: [], door: null, dials: [], doorSlab: null, doorPos: null, doorYaw: 0, inside: null };
+const VAULT = { scene: new THREE.Scene(), interact: [], dyn: [], spawn: new V3(0, 0, 46), exitPos: null, R: 58, relics: [], guardian: null, lights: [] };
+const COLL_VAULT = new Map();
+const GLYPH_SOL = [1, 3, 5]; // moon, eye, tree
+const RELICS = { aegis: { color: 0xffd060 }, skyfin: { color: 0x6ae8ff }, anchor: { color: 0xc88aff } };
+const hasRelic = (k) => save.ancient.relics.includes(k);
+
+// ---------- glyphs, drawn on canvas in the Makers' gold ----------
+function drawGlyph(c, i, x, y, r, color = '#ffd27a') {
+  c.save(); c.translate(x, y); c.strokeStyle = color; c.fillStyle = color; c.lineWidth = r * 0.12; c.lineCap = 'round'; c.lineJoin = 'round';
+  c.shadowColor = color; c.shadowBlur = r * 0.4; c.beginPath();
+  if (i === 0) { c.arc(0, 0, r * 0.38, 0, TAU); for (let k = 0; k < 8; k++) { const a = k / 8 * TAU; c.moveTo(Math.cos(a) * r * 0.55, Math.sin(a) * r * 0.55); c.lineTo(Math.cos(a) * r * 0.85, Math.sin(a) * r * 0.85); } c.stroke(); }
+  else if (i === 1) { c.arc(0, 0, r * 0.7, 0.3 * Math.PI, 1.7 * Math.PI, false); c.arc(r * 0.28, 0, r * 0.55, 1.62 * Math.PI, 0.38 * Math.PI, true); c.closePath(); c.fill(); }
+  else if (i === 2) { for (let k = 0; k < 10; k++) { const a = -Math.PI / 2 + k / 10 * TAU, rr2 = k % 2 ? r * 0.32 : r * 0.8; k ? c.lineTo(Math.cos(a) * rr2, Math.sin(a) * rr2) : c.moveTo(Math.cos(a) * rr2, Math.sin(a) * rr2); } c.closePath(); c.fill(); }
+  else if (i === 3) { c.moveTo(-r * 0.85, 0); c.quadraticCurveTo(0, -r * 0.8, r * 0.85, 0); c.quadraticCurveTo(0, r * 0.8, -r * 0.85, 0); c.stroke(); c.beginPath(); c.arc(0, 0, r * 0.22, 0, TAU); c.fill(); }
+  else if (i === 4) { for (let k = -1; k <= 1; k++) { c.moveTo(-r * 0.8, k * r * 0.4); for (let s = 0; s <= 16; s++) { const xx = -r * 0.8 + s / 16 * r * 1.6; c.lineTo(xx, k * r * 0.4 + Math.sin(s / 16 * TAU) * r * 0.14); } } c.stroke(); }
+  else { c.moveTo(0, r * 0.85); c.lineTo(0, -r * 0.1); c.moveTo(0, r * 0.3); c.lineTo(-r * 0.3, 0); c.moveTo(0, r * 0.2); c.lineTo(r * 0.32, -0.05 * r); c.stroke(); c.beginPath(); for (const [ox, oy, rr2] of [[0, -0.42, 0.34], [-0.36, -0.18, 0.26], [0.36, -0.2, 0.26]]) { c.moveTo(ox * r + rr2 * r, oy * r); c.arc(ox * r, oy * r, rr2 * r, 0, TAU); } c.fill(); }
+  c.restore();
+}
+function glyphTexture(i, dots) {
+  const cv = document.createElement('canvas'); cv.width = cv.height = 256; const c = cv.getContext('2d');
+  drawGlyph(c, i, 128, 112, 90);
+  for (let k = 0; k < dots; k++) { c.fillStyle = '#ffd27a'; c.beginPath(); c.arc(128 + (k - (dots - 1) / 2) * 26, 228, 8, 0, TAU); c.fill(); }
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+function dialTexture() {
+  const cv = document.createElement('canvas'); cv.width = cv.height = 512; const c = cv.getContext('2d');
+  c.fillStyle = '#3a3630'; c.beginPath(); c.arc(256, 256, 256, 0, TAU); c.fill();
+  c.strokeStyle = '#5a544a'; c.lineWidth = 10; c.beginPath(); c.arc(256, 256, 236, 0, TAU); c.stroke(); c.beginPath(); c.arc(256, 256, 70, 0, TAU); c.stroke();
+  for (let i = 0; i < 6; i++) { const a = -Math.PI / 2 + i * Math.PI / 3; drawGlyph(c, i, 256 + Math.cos(a) * 160, 256 + Math.sin(a) * 160, 58, '#c8a860'); }
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+
+// ---------- the rune stones ----------
+function makeRuneStone(target, pos, idx) {
+  const B = new Batch(); const F = new Frame(B, pos.x, pos.y - 0.6, pos.z, idx * 1.7);
+  const stone = col(0x6a645a);
+  F.box(1.1, 2.2, 0.55, 0, 1.0, 0, stone, { rz: 0.12, rx: -0.08, paint: stonePaint(stone) });
+  F.box(0.7, 0.5, 0.6, 0.5, 0.2, 0.4, col(0x5a544a), { ry: 0.5, paint: stonePaint(col(0x5a544a)) });
+  F.put(new THREE.TorusGeometry(0.32, 0.05, 6, 20), col(0xc8a860), 0, 1.4, 0.29, { glow: 0.6 });
+  const meshes = B.build(true); if (target !== scene) for (const m of meshes) { m.removeFromParent(); target.add(m); }
+  const sign = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 1.6), new THREE.MeshBasicMaterial({ map: glyphTexture(GLYPH_SOL[idx], idx + 1), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, color: new THREE.Color(2.2, 2.0, 1.6) }));
+  sign.position.set(pos.x, pos.y + 3.3, pos.z); sign.visible = false; target.add(sign);
+  const R = { idx, pos, sign, lit: false, target };
+  ANC.runes[idx] = R;
+  return R;
+}
+function wakeRune(R, silent) {
+  if (R.lit) return; R.lit = true; R.sign.visible = true;
+  if (!save.ancient.runes.includes(R.idx)) save.ancient.runes.push(R.idx);
+  if (silent) return;
+  AUDIO.relic(0); cam.shake = 0.3;
+  sparks.burst(R.pos.clone().add(new V3(0, 2, 0)), 80, new THREE.Color(3, 2.4, 1.2), 6, 0.5, 1.6, -1, 2);
+  UI.seal('rune'); save.renown += 1; setTimeout(() => UI.toast('renown', '+1'), 500);
+  if (save.ancient.runes.length === 3) setTimeout(() => { UI.emote(player.pos.clone().add(new V3(0, 2.6, 0)), 'vault'); AUDIO.relic(1); }, 1600);
+  writeSave();
+}
+function updateRunes(dt, t) {
+  for (const R of ANC.runes) {
+    if (!R || R.target !== activeScene()) continue;
+    if (R.lit) { R.sign.lookAt(camera.position); R.sign.position.y = R.pos.y + 3.3 + Math.sin(t * 1.4 + R.idx) * 0.12; }
+    const d = R.pos.distanceTo(player.pos);
+    if (d < 45 && Math.random() < dt * (R.lit ? 4 : 1.6)) sparks.spawn(R.pos.x + rr(-0.5, 0.5), R.pos.y + rr(0.5, 1.8), R.pos.z + rr(-0.5, 0.5), 0, rr(0.2, 0.6), 0, new THREE.Color(2.6, 2.0, 0.9), 0.16, 1.6, -0.2);
+  }
+}
+
+// ---------- the sealed door in the Lumen Tree's hill ----------
+function buildAncientOverworld() {
+  // rune 1: in the roots, on the village side
+  // the Lumen Tree's roots fan out at nine angles (0.3 + k*TAU/9); the stone hides in the gap facing the village
+  const g1 = 0.3 + TAU / 18 + 1 * TAU / 9, p1 = new V3(TREE_POS.x + Math.cos(g1) * 21, 0, TREE_POS.y + Math.sin(g1) * 21); p1.y = getHeight(p1.x, p1.z);
+  const r1 = makeRuneStone(scene, p1, 0);
+  INTERACT.push({ pos: p1, r: 2.4, icon: 'eye', ok: () => !r1.lit, act: () => wakeRune(r1) });
+  addCollider({ x: p1.x, z: p1.z, r: 0.7, top: p1.y + 1.6 });
+  // rune 2: on the nearest floating island
+  const isl = SITES.islands[0], p2 = new V3(isl.x + isl.r * 0.35, isl.y + 0.6, isl.z - isl.r * 0.2);
+  const r2 = makeRuneStone(scene, p2, 1);
+  INTERACT.push({ pos: p2, r: 2.4, icon: 'eye', ok: () => !r2.lit && r1.lit, act: () => wakeRune(r2) });
+  // the door: on the far (north) side of the tree, facing away from the village
+  const gd = 0.3 + TAU / 18 + 6 * TAU / 9, dp = new V3(TREE_POS.x + Math.cos(gd) * 23, 0, TREE_POS.y + Math.sin(gd) * 23); dp.y = getHeight(dp.x, dp.z);
+  const yaw = Math.atan2(dp.x - TREE_POS.x, dp.z - TREE_POS.y);
+  ANC.doorPos = dp; ANC.doorYaw = yaw;
+  const B = new Batch(), F = new Frame(B, dp.x, dp.y - 0.5, dp.z, yaw);
+  const rock = col(0x6e665a), moss = col(0x4a6a2a);
+  const rp = (() => { const c = new THREE.Color(); return (x, y, z) => c.copy(rock).multiplyScalar(0.75 + 0.35 * (noise(x * 0.5, y * 0.5 + z * 0.3) * 0.5 + 0.5)).lerp(moss, clamp((y - dp.y - 3) * 0.3) * 0.7); })();
+  const hill = new THREE.SphereGeometry(6, 14, 10); hill.scale(1.5, 0.9, 1.1); displace(hill, 0.2, 0.3, 7);
+  F.put(hill, rock, 0, 1.5, -3.5, { paint: rp });
+  F.box(5.2, 5.4, 1.4, 0, 2.7, 0.2, rock, { paint: rp });                     // the lintel and frame, worn to look like rock
+  addCollider({ x: F.world(0, 0, -3.5).x, z: F.world(0, 0, -3.5).z, r: 6.5, top: dp.y + 6, tall: true });
+  for (const sx of [-1, 1]) { const w = F.world(sx * 2.2, 0, 0.6); addCollider({ x: w.x, z: w.z, r: 0.8, tall: true }); }
+  B.build(true);
+  // the slab that sinks
+  const slab = new THREE.Mesh(new THREE.BoxGeometry(3.2, 3.8, 0.5), atmos(new THREE.MeshStandardMaterial({ color: 0x5e584e, roughness: 0.95 })));
+  slab.position.copy(F.world(0, 2.1, 1.0)); slab.rotation.y = yaw; slab.castShadow = true; slab.receiveShadow = true; scene.add(slab); ANC.doorSlab = slab; ANC.slabY = slab.position.y;
+  const slabC = addCollider({ x: slab.position.x, z: slab.position.z, hw: 1.7, hd: 0.45, rot: yaw, top: dp.y + 4.2, tall: true }); ANC.slabColl = slabC;
+  // three dials, carved into the face
+  const tex = dialTexture();
+  for (let i = 0; i < 3; i++) {
+    const dm = new THREE.Mesh(new THREE.CircleGeometry(0.5, 32), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.9, emissive: 0xffd27a, emissiveIntensity: 0, emissiveMap: tex }));
+    const lp = F.world((i - 1) * 1.0, 2.9, 1.27); dm.position.copy(lp); dm.rotation.y = yaw;
+    const holder = new THREE.Group(); holder.position.copy(lp); holder.rotation.y = yaw; scene.add(holder); dm.position.set(0, 0, 0); dm.rotation.set(0, 0, 0); holder.add(dm);
+    const D = { i, mesh: dm, val: save.ancient.dials[i] || 0, rot: 0 };
+    D.rot = D.val * Math.PI / 3; dm.rotation.z = D.rot; ANC.dials.push(D);
+  }
+  // the dials are turned from one spot in front of the door: E turns the dial you face, so stand at its side
+  for (let i = 0; i < 3; i++) {
+    const p = F.world((i - 1) * 1.6, 0, 2.6); p.y = getHeight(p.x, p.z);
+    INTERACT.push({ pos: p, r: 0.95, icon: 'gear', ok: () => save.ancient.runes.length > 0 && !save.ancient.open, act: () => turnDial(i) });
+  }
+  ANC.enterPos = F.world(0, 0, 2.2); ANC.enterPos.y = getHeight(ANC.enterPos.x, ANC.enterPos.z);
+  INTERACT.push({ pos: ANC.enterPos, r: 2.2, icon: 'vault', ok: () => save.ancient.open && ANC.slabDown >= 1, act: enterVault });
+  ANC.doorF = F;
+}
+function turnDial(i) {
+  const D = ANC.dials[i]; D.val = (D.val + 1) % 6; save.ancient.dials[i] = D.val;
+  AUDIO.grind(); cam.shake = 0.08;
+  sparks.burst(D.mesh.getWorldPosition(new V3()), 10, new THREE.Color(1.2, 1.1, 0.9), 2, 0.2, 0.6, -2);
+  if (ANC.dials.every((d, k) => d.val === GLYPH_SOL[k]) && save.ancient.runes.length === 3) setTimeout(openDoor, 700);
+  writeSave();
+}
+function openDoor(silent) {
+  if (save.ancient.open && !silent) return;
+  save.ancient.open = true; ANC.slabColl.top = -999; ANC.slabColl.bottom = -1000;
+  if (silent) { ANC.slabDown = 1; ANC.doorSlab.position.y = ANC.slabY - 4; return; }
+  ANC.slabDown = 0; AUDIO.doorOpen(); cam.shake = 0.6;
+  save.gold += 200; save.renown += 3; setTimeout(() => { UI.toast('coin', '+200'); UI.toast('renown', '+3'); UI.seal('vault'); }, 2600);
+  writeSave();
+}
+function updateAncientOver(dt, t) {
+  updateRunes(dt, t);
+  const lit = save.ancient.runes.length;
+  for (const D of ANC.dials) {
+    D.mesh.rotation.z += (D.val * Math.PI / 3 - D.mesh.rotation.z) * Math.min(1, dt * 6);
+    D.mesh.material.emissiveIntensity += ((lit === 3 ? (save.ancient.open ? 0.9 : 0.35 + 0.2 * Math.sin(t * 2 + D.i)) : 0) - D.mesh.material.emissiveIntensity) * Math.min(1, dt * 3);
+  }
+  if (save.ancient.open && ANC.slabDown < 1) {
+    ANC.slabDown = Math.min(1, ANC.slabDown + dt / 3.2); ANC.doorSlab.position.y = ANC.slabY - 4 * sstep(0, 1, ANC.slabDown);
+    if (Math.random() < dt * 30) { const w = ANC.doorF.world(rr(-1.6, 1.6), 0.2, 1.4); smoke.spawn(w.x, ANC.doorPos.y + 0.2, w.z, rr(-1, 1), rr(0.5, 1.5), rr(-1, 1), new THREE.Color(0.6, 0.55, 0.5), rr(1, 2), rr(2, 3.5)); }
+  }
+  if (save.ancient.open && Math.random() < dt * 5) { const w = ANC.doorF.world(rr(-1.2, 1.2), rr(0.5, 3.5), 0.9); sparks.spawn(w.x, w.y, w.z, 0, rr(0.1, 0.4), 0, new THREE.Color(0.8, 1.8, 2.4), 0.15, 1.6); }
+}
+// rune 3 lives in the Blissless, in the heart of the Pale Grove
+function buildAncientBliss() {
+  withBliss(() => {
+    const p3 = blissFindLand(BGROVE.x + 6, BGROVE.y + 4, 0.86);
+    const r3 = makeRuneStone(BLISS.scene, p3, 2);
+    BLISS.interact.push({ pos: p3, r: 2.4, icon: 'eye', ok: () => !r3.lit && ANC.runes[1] && ANC.runes[1].lit, act: () => wakeRune(r3) });
+    addCollider({ x: p3.x, z: p3.z, r: 0.7, top: p3.y + 1.6 });
+  });
+}
+// once the first stone speaks, the compass follows the trail
+function ancientCompassMarks() {
+  const A = save.ancient, m = [];
+  if (!A.runes.includes(0) || A.entered) return m;
+  const g = { icon: 'rune', c: '#ffd27a' };
+  if (!A.runes.includes(1)) { if (DIM === 'over') m.push({ p: ANC.runes[1].pos, ...g }); }
+  else if (!A.runes.includes(2)) { if (DIM === 'over') m.push({ p: PORTAL_POS, ...g, dim: true }); else if (DIM === 'bliss') m.push({ p: ANC.runes[2].pos, ...g }); }
+  else if (DIM === 'over') m.push({ p: ANC.doorPos, icon: 'vault', c: '#ffd27a' });
+  return m;
+}
+
+// ---------- the Vault of the First Makers ----------
+function vaultFloorAt(x, z) {
+  const d = Math.hypot(x, z + 8);
+  return 1.2 * (1 - sstep(12, 17, d)) + 0.25 * noise(x * 0.15, z * 0.15);
+}
+function withVault(fn) { const pd = DIM, pc = COLL; DIM = 'vault'; COLL = COLL_VAULT; try { return fn(); } finally { DIM = pd; COLL = pc; } }
+function buildVault() {
+  withVault(() => {
+    const S = VAULT.scene;
+    S.background = new THREE.Color(0x05060a);
+    // floor
+    const fg = new THREE.PlaneGeometry(130, 130, 90, 90); fg.rotateX(-Math.PI / 2);
+    const fp = fg.attributes.position, fc = new Float32Array(fp.count * 3), c = new THREE.Color();
+    for (let i = 0; i < fp.count; i++) {
+      const x = fp.getX(i), z = fp.getZ(i); fp.setY(i, vaultFloorAt(x, z));
+      const tile = (Math.abs(Math.sin(x * 0.5)) < 0.06 || Math.abs(Math.sin(z * 0.5)) < 0.06) ? 0.6 : 1;
+      c.setRGB(0.24, 0.22, 0.2).multiplyScalar((0.8 + 0.3 * (noise(x * 0.2, z * 0.2) * 0.5 + 0.5)) * tile);
+      fc.set([c.r, c.g, c.b], i * 3);
+    }
+    fg.setAttribute('color', new THREE.BufferAttribute(fc, 3)); fg.computeVertexNormals();
+    const floor = new THREE.Mesh(fg, atmos(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0.1 }))); floor.receiveShadow = true; S.add(floor);
+    // the cavern
+    const dome = new THREE.SphereGeometry(62, 48, 28, 0, TAU, 0, Math.PI * 0.55); dome.scale(1, 0.55, 1); displace(dome, 0.06, 0.15, 4);
+    const dmat = atmos(new THREE.MeshStandardMaterial({ color: 0x2a2620, roughness: 1, side: THREE.BackSide }));
+    S.add(new THREE.Mesh(dome, dmat));
+    const B = new Batch(), R = mulberry32(1111), r = (a, b) => a + (b - a) * R();
+    const bronze = col(0x9a6a2a), brass = col(0xc89a40), stone = col(0x4a4438), stoneL = col(0x6a6252);
+    // stalactites and glowing crystals
+    for (let i = 0; i < 70; i++) { const a = r(0, TAU), d = r(10, 58), h = r(2, 9); const F = new Frame(B, Math.cos(a) * d, 34 * Math.sqrt(Math.max(0, 1 - (d / 62) ** 2)) - 0.5, Math.sin(a) * d); F.cone(r(0.5, 1.6), h, 5, 0, -h / 2, 0, stone, { rx: Math.PI }); }
+    for (let i = 0; i < 26; i++) { const a = r(0, TAU), d = r(40, 57), x = Math.cos(a) * d, z = Math.sin(a) * d; const g = makeCrystal(0, 7000 + i, i % 3 ? 'blue' : 'violet'); g.scale(r(1.5, 3), r(1.5, 3.5), r(1.5, 3)); g.rotateY(r(0, TAU)); g.translate(x, vaultFloorAt(x, z) - 0.3, z); B.matte.push(g); }
+    // the long hall of pillars from the entrance
+    for (let k = 0; k < 5; k++) for (const sx of [-1, 1]) {
+      const x = sx * 9, z = 40 - k * 11, F = new Frame(B, x, vaultFloorAt(x, z), z);
+      F.cyl(1.1, 1.3, 14, 10, 0, 7, 0, stoneL, { solid: true, paint: stonePaint(stoneL) });
+      F.cyl(1.7, 1.7, 1, 10, 0, 0.5, 0, stone); F.cyl(1.7, 1.4, 1, 10, 0, 13.5, 0, stone);
+      F.box(0.3, 2, 0.3, -sx * 1.2, 6, 0, brass, { glow: 0 }); F.sphere(0.35, -sx * 1.3, 7.3, 0, col(0x8ae8ff), { glow: 3, detail: 0 });
+    }
+    // the way back out: stairs and an arch
+    const EF = new Frame(B, 0, 0, 54);
+    EF.box(10, 12, 2, 0, 6, 1.5, stone, { paint: stonePaint(stone) }); for (let k = 0; k < 5; k++) EF.box(6, 0.4, 1.2, 0, 0.2 + k * 0.4, -k * 1.1 + 0.6, stoneL);
+    EF.put(new THREE.TorusGeometry(3.6, 0.5, 8, 24, Math.PI), brass, 0, 4, 0.2, { glow: 0.3 });
+    VAULT.exitPos = new V3(0, vaultFloorAt(0, 50), 50);
+    // the great orrery on the dais
+    const OF = new Frame(B, 0, vaultFloorAt(0, -8), -8);
+    OF.cyl(5, 6, 1.4, 20, 0, 0.7, 0, bronze, { solid: true }); OF.cyl(0.6, 0.9, 7, 10, 0, 4.5, 0, brass);
+    for (let k = 0; k < 12; k++) { const a = k / 12 * TAU; OF.box(0.4, 0.3, 1.6, Math.cos(a) * 5.8, 1.45, Math.sin(a) * 5.8, brass, { ry: -a }); }
+    // conduits along the floor, from the dais to each wall
+    for (let k = 0; k < 6; k++) { const a = k / 6 * TAU + 0.26; const p0 = new V3(Math.cos(a) * 7, 0, -8 + Math.sin(a) * 7), p1 = new V3(Math.cos(a) * 50, 0, -8 + Math.sin(a) * 50); p0.y = vaultFloorAt(p0.x, p0.z) + 0.15; p1.y = vaultFloorAt(p1.x, p1.z) + 0.15; B.matte.push(tube(p0, p1, 0.35, 0.35, 6, bronze)); VAULT.conduits = VAULT.conduits || []; VAULT.conduits.push([p0, p1]); }
+    // gears in the walls
+    VAULT.gears = [];
+    for (let k = 0; k < 6; k++) {
+      const a = -Math.PI / 2 + (k - 2.5) * 0.42, d = 52, x = Math.cos(a) * d, z = Math.sin(a) * d - 4, rad = r(3, 6);
+      const g = new THREE.Group(); g.position.set(x, rad + 2, z); g.lookAt(0, rad + 2, -8);
+      g.add(new THREE.Mesh(new THREE.TorusGeometry(rad, rad * 0.14, 6, 28), M(0x8a5a22)));
+      for (let t = 0; t < 14; t++) { const tt = t / 14 * TAU; const tooth = new THREE.Mesh(new THREE.BoxGeometry(rad * 0.25, rad * 0.25, rad * 0.2), M(0x8a5a22)); tooth.position.set(Math.cos(tt) * rad * 1.12, Math.sin(tt) * rad * 1.12, 0); tooth.rotation.z = tt; g.add(tooth); }
+      for (let t = 0; t < 4; t++) { const sp = new THREE.Mesh(new THREE.BoxGeometry(rad * 2, rad * 0.12, rad * 0.1), M(0x6a4418)); sp.rotation.z = t / 4 * Math.PI; g.add(sp); }
+      g.add(new THREE.Mesh(new THREE.CylinderGeometry(rad * 0.22, rad * 0.22, rad * 0.3, 12).rotateX(Math.PI / 2), M(0xffd27a, { glow: 1.5 })));
+      S.add(g); VAULT.gears.push({ g, s: (k % 2 ? 1 : -1) * r(0.1, 0.3) });
+    }
+    // the first portal: a small, cracked, ancient ring at the back
+    const PF = new Frame(B, 0, vaultFloorAt(0, -44), -44);
+    PF.cyl(4, 4.6, 0.8, 16, 0, 0.4, 0, stone, { solid: true });
+    PF.put(new THREE.TorusGeometry(3.3, 0.45, 8, 32, Math.PI * 1.7), brass, 0, 4.2, 0, { rz: 0.4, glow: 0.2 });
+    addCollider({ x: 0, z: -44, r: 3.8, top: vaultFloorAt(0, -44) + 0.8 });
+    // the guardian automaton, kneeling by the hall
+    const GF = new Frame(B, -17, vaultFloorAt(-17, 6), 6, Math.PI / 2);
+    GF.box(3.6, 1.6, 2.6, 0, 0.8, 0, bronze); GF.box(1.4, 3.2, 1.6, -1.2, 1.2, 1.4, bronze, { rx: -0.6 }); GF.box(1.4, 1.4, 3.2, 1.2, 0.7, 0.8, bronze);
+    GF.box(4.2, 4.6, 2.8, 0, 4.6, -0.2, brass, { rx: 0.25 }); GF.sphere(1.0, 0, 4.8, 1.3, col(0x5ae8ff), { glow: 2.4, detail: 1 });
+    for (const sx of [-1, 1]) { GF.box(1.2, 4.2, 1.2, sx * 2.8, 4, 0.8, bronze, { rx: -0.9 }); GF.box(1.6, 1.2, 1.6, sx * 2.9, 1.8, 2.6, brass); }
+    addCollider({ x: -17, z: 6, r: 3.2, top: vaultFloorAt(-17, 6) + 7, tall: true });
+    // a pedestal for the star map
+    const SF = new Frame(B, 17, vaultFloorAt(17, 2), 2);
+    SF.cyl(1.2, 1.6, 2.2, 12, 0, 1.1, 0, stoneL, { solid: true }); SF.put(new THREE.TorusGeometry(1.2, 0.12, 6, 24), brass, 0, 2.3, 0, { rx: Math.PI / 2, glow: 0.6 });
+    // three relic pedestals in an arc behind the orrery
+    VAULT.pedestals = [];
+    ['aegis', 'skyfin', 'anchor'].forEach((k, i) => {
+      const a = Math.PI + 0.5 + i * ((Math.PI - 1) / 2), x = Math.cos(a) * 22, z = -8 + Math.sin(a) * 22;
+      const P = new Frame(B, x, vaultFloorAt(x, z), z);
+      P.cyl(1.4, 1.8, 1.8, 10, 0, 0.9, 0, stone, { solid: true, paint: stonePaint(stone) }); P.cyl(1.1, 1.1, 0.3, 10, 0, 1.95, 0, brass, { glow: 0.4 });
+      VAULT.pedestals.push({ k, pos: new V3(x, vaultFloorAt(x, z) + 2.1, z) });
+    });
+    for (const m of B.build(true)) { m.removeFromParent(); S.add(m); }
+    // light
+    S.add(new THREE.HemisphereLight(0x6a8ab8, 0x2a1a0a, 0.65));
+    const sun = new THREE.DirectionalLight(0xffd8a0, 0.5); sun.position.set(10, 40, 10); S.add(sun, sun.target);
+    for (const [x, y, z, c, i] of [[0, 9, -8, 0xffc060, 60], [0, 6, 30, 0x6ae8ff, 30], [-17, 8, 6, 0x5ae8ff, 25]]) { const L = new THREE.PointLight(c, i, 45, 1.6); L.position.set(x, y, z); S.add(L); }
+    const env = new THREE.Scene(); env.background = new THREE.Color(0x14141c); S.environment = pmrem.fromScene(env, 0.04).texture;
+    VAULT.sparks = new Particles(2000, true); VAULT.smoke = new Particles(500, false);
+    for (const m of [VAULT.sparks.points, VAULT.smoke.points]) { m.removeFromParent(); S.add(m); }
+    buildVaultOrrery(); buildVaultStarMap(); buildVaultMurals(); buildVaultRelics(); buildVaultDust();
+    VAULT.interact.push({ pos: VAULT.exitPos, r: 3, icon: 'vault', ok: () => true, act: leaveVault });
+    VAULT.interact.push({ pos: new V3(-14, 0, 6), r: 4, icon: 'eye', ok: () => true, act: () => { VAULT.guardianLook = 4; AUDIO.relic(0); UI.emote(new V3(-17, 9, 6), 'heartE'); } });
+    VAULT.spawn.set(0, vaultFloorAt(0, 46), 46);
+  });
+}
+function buildVaultOrrery() {
+  const g = new THREE.Group(); g.position.set(0, vaultFloorAt(0, -8) + 9, -8); VAULT.scene.add(g);
+  g.add(new THREE.Mesh(new THREE.IcosahedronGeometry(1.4, 2), new THREE.MeshBasicMaterial({ color: new THREE.Color(3.2, 2.2, 0.8) })));
+  VAULT.rings = [];
+  [[3.2, 0.3, 0x5ae8ff], [4.6, -0.5, 0xff9a5a], [6.0, 0.8, 0xc8a0ff], [7.4, -0.2, 0x9affb0]].forEach(([rad, tilt, pc], i) => {
+    const ring = new THREE.Group(); ring.rotation.x = tilt; ring.rotation.z = tilt * 0.6; g.add(ring);
+    ring.add(new THREE.Mesh(new THREE.TorusGeometry(rad, 0.06, 6, 64).rotateX(Math.PI / 2), M(0xc89a40, { glow: 0.5 })));
+    const pl = new THREE.Mesh(new THREE.IcosahedronGeometry(0.35 + i * 0.08, 1), M(pc, { glow: 1.6 })); pl.position.x = rad; ring.add(pl);
+    VAULT.rings.push({ ring, s: 0.15 + (3 - i) * 0.08 });
+  });
+  VAULT.orrery = g;
+}
+function buildVaultStarMap() {
+  const N = 900, p = new Float32Array(N * 3);
+  for (let i = 0; i < N; i++) { const u = Math.random() * 2 - 1, a = Math.random() * TAU, rr2 = 2.2 * Math.cbrt(Math.random()); p.set([Math.sqrt(1 - u * u) * Math.cos(a) * rr2, u * rr2 * 0.6, Math.sqrt(1 - u * u) * Math.sin(a) * rr2], i * 3); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3));
+  const pts = new THREE.Points(g, new THREE.PointsMaterial({ color: new THREE.Color(1.2, 2.4, 3), size: 0.09, transparent: true, opacity: 0.9, depthWrite: false, blending: THREE.AdditiveBlending }));
+  pts.position.set(17, vaultFloorAt(17, 2) + 4.4, 2); VAULT.scene.add(pts); VAULT.starMap = pts;
+}
+// three wordless murals: the Makers raise the great tree; they build the rings between worlds; some fall into the red, and a golden flower brings them home
+function buildVaultMurals() {
+  const scenes = [
+    (c) => { c.fillStyle = '#ffd27a'; drawGlyph(c, 0, 420, 70, 50); drawGlyph(c, 5, 256, 150, 110); for (let k = 0; k < 4; k++) maker(c, 70 + k * 40, 200); },
+    (c) => { c.strokeStyle = '#ffd27a'; c.lineWidth = 8; c.beginPath(); c.arc(256, 128, 70, 0, TAU); c.stroke(); c.fillStyle = '#9aff9a'; c.beginPath(); c.arc(90, 120, 40, 0, TAU); c.fill(); c.fillStyle = '#f4f4f4'; c.beginPath(); c.arc(422, 120, 40, 0, TAU); c.fill(); maker(c, 200, 215); maker(c, 312, 215); c.beginPath(); c.moveTo(135, 120); c.lineTo(180, 120); c.moveTo(332, 120); c.lineTo(377, 120); c.stroke(); },
+    (c) => { c.fillStyle = '#c0281a'; c.fillRect(30, 150, 452, 80); c.strokeStyle = '#ffd27a'; c.lineWidth = 6; drawGlyph(c, 0, 130, 70, 40, '#c0281a'); c.beginPath(); c.moveTo(150, 100); c.bezierCurveTo(200, 130, 260, 40, 300, 100); c.stroke(); maker(c, 120, 210, '#ffd27a'); c.beginPath(); c.arc(330, 195, 26, 0, TAU); c.stroke(); drawGlyph(c, 5, 330, 195, 22, '#ffe9a8'); c.strokeStyle = '#ffd27a'; c.beginPath(); c.arc(430, 120, 34, 0, TAU); c.stroke(); },
+  ];
+  function maker(c, x, y, colr = '#ffd27a') { c.save(); c.strokeStyle = colr; c.fillStyle = colr; c.lineWidth = 7; c.lineCap = 'round'; c.beginPath(); c.arc(x, y - 52, 11, 0, TAU); c.fill(); c.beginPath(); c.moveTo(x, y - 40); c.lineTo(x, y - 12); c.moveTo(x, y - 34); c.lineTo(x - 14, y - 20); c.moveTo(x, y - 34); c.lineTo(x + 14, y - 46); c.moveTo(x, y - 12); c.lineTo(x - 10, y + 6); c.moveTo(x, y - 12); c.lineTo(x + 10, y + 6); c.stroke(); c.restore(); }
+  scenes.forEach((draw, i) => {
+    const cv = document.createElement('canvas'); cv.width = 512; cv.height = 256; const c = cv.getContext('2d');
+    c.fillStyle = '#2a2620'; c.fillRect(0, 0, 512, 256); for (let k = 0; k < 900; k++) { c.fillStyle = `rgba(0,0,0,${Math.random() * 0.15})`; c.fillRect(Math.random() * 512, Math.random() * 256, 3, 3); }
+    c.strokeStyle = '#6a5a3a'; c.lineWidth = 10; c.strokeRect(8, 8, 496, 240);
+    draw(c);
+    const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace;
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(12, 6), new THREE.MeshStandardMaterial({ map: t, roughness: 0.95, emissive: 0xffffff, emissiveMap: t, emissiveIntensity: 0.35 }));
+    const a = Math.PI / 2 + (i - 1) * 0.55 + Math.PI, d = 47;
+    m.position.set(Math.cos(a) * d * -1, 7, -8 + Math.sin(a) * d * -1); m.lookAt(0, 7, -8); VAULT.scene.add(m);
+  });
+}
+function makeRelicMesh(k) {
+  const g = new THREE.Group(), c = RELICS[k].color;
+  if (k === 'aegis') { g.add(new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, 0.12, 24).rotateX(Math.PI / 2), M(c, { glow: 2 }))); for (let i = 0; i < 12; i++) { const ray = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.5, 4), M(c, { glow: 2.5 })); const a = i / 12 * TAU; ray.position.set(Math.cos(a) * 0.8, Math.sin(a) * 0.8, 0); ray.rotation.z = a - Math.PI / 2; g.add(ray); } }
+  else if (k === 'skyfin') { for (const s of [-1, 1]) { const sh = new THREE.Shape(); sh.moveTo(0, 0); sh.lineTo(s * 1.4, 0.5); sh.lineTo(s * 1.1, -0.1); sh.lineTo(s * 0.5, -0.5); sh.lineTo(0, 0); const m = new THREE.Mesh(new THREE.ShapeGeometry(sh), new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(2.2), side: THREE.DoubleSide, transparent: true, opacity: 0.85 })); g.add(m); } g.add(new THREE.Mesh(new THREE.OctahedronGeometry(0.18, 0), M(0xffffff, { glow: 3 }))); }
+  else { g.add(new THREE.Mesh(new THREE.TorusGeometry(0.55, 0.1, 8, 28), M(0x6a5a8a))); const d = new THREE.Mesh(new THREE.CircleGeometry(0.46, 28), portalMat(true)); g.add(d); for (const s of [-1, 1]) { const f = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.6, 4), M(c, { glow: 2 })); f.position.set(s * 0.6, -0.55, 0); f.rotation.z = s * 0.7; g.add(f); } }
+  return g;
+}
+function buildVaultRelics() {
+  for (const P of VAULT.pedestals) {
+    const m = makeRelicMesh(P.k); m.position.copy(P.pos).add(new V3(0, 1.2, 0)); VAULT.scene.add(m);
+    const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 0.9, 30, 10, 1, true), beaconMat); beam.geometry.translate(0, 15, 0); beam.position.copy(P.pos); VAULT.scene.add(beam);
+    const R = { ...P, m, beam };
+    VAULT.relics.push(R);
+    VAULT.interact.push({ pos: P.pos.clone().setY(P.pos.y - 2), r: 3, icon: P.k, ok: () => !hasRelic(P.k), act: () => takeRelic(R) });
+    if (hasRelic(P.k)) { m.visible = false; beam.visible = false; }
+  }
+}
+function buildVaultDust() {
+  const N = 700, p = new Float32Array(N * 3); for (let i = 0; i < N; i++) p.set([rr(-50, 50), rr(0, 25), rr(-55, 55)], i * 3);
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3));
+  VAULT.dust = new THREE.Points(g, new THREE.PointsMaterial({ color: new THREE.Color(1.6, 1.4, 1.0), size: 0.08, transparent: true, opacity: 0.6, depthWrite: false, blending: THREE.AdditiveBlending }));
+  VAULT.scene.add(VAULT.dust);
+}
+function takeRelic(R) {
+  if (hasRelic(R.k)) return;
+  save.ancient.relics.push(R.k); R.m.visible = false; R.beam.visible = false;
+  sparks.burst(R.pos.clone().add(new V3(0, 1.2, 0)), 120, new THREE.Color(RELICS[R.k].color).multiplyScalar(3), 8, 0.6, 2, -1, 2);
+  AUDIO.relic(2); cam.shake = 0.4; UI.seal(R.k); save.renown += 2; setTimeout(() => UI.toast('renown', '+2'), 500);
+  if (save.ancient.relics.length === 3) setTimeout(() => { save.gold += 500; UI.toast('coin', '+500'); AUDIO.rankUp(); }, 1800);
+  writeSave();
+}
+function vaultAtmos() {
+  U.uFogCol.value.setRGB(0.05, 0.055, 0.08); U.uFogSun.value.setRGB(0.4, 0.3, 0.15);
+  U.uFogParams.value.x = 0.012; U.uSunDir.value.set(0.2, 0.9, 0.3).normalize(); U.uSunCol.value.setRGB(0.6, 0.5, 0.35);
+  U.uNight.value = 0.4; U.uGlow.value = 1.5; DAY.exposure = 1.15;
+}
+function enterVault() {
+  if (player.mount) dismount(true);
+  UI.flash(1, 0.6, '#000'); AUDIO.grind();
+  setTimeout(() => {
+    setDimension('vault');
+    const s = VAULT.spawn; player.pos.set(s.x, groundAt(s.x, s.z, s.y + 2), s.z); player.vel.set(0, 0, 0); resetPose();
+    player.yaw = Math.PI; cam.yaw = 0; player.R.root.position.copy(player.pos); cam.target.set(player.pos.x, player.pos.y + 1.6, player.pos.z);
+    lastRegion = 'vault'; pendingRegion = ''; setTimeout(() => UI.region(REGIONS.vault), 700);
+    UI.flash(0, 2.2);
+    if (!save.ancient.entered) { save.ancient.entered = true; save.renown += 3; setTimeout(() => { UI.toast('renown', '+3'); AUDIO.relic(1); }, 2400); writeSave(); }
+    VAULT.wake = 0;
+  }, 650);
+}
+function leaveVault() {
+  UI.flash(1, 0.5, '#000');
+  setTimeout(() => {
+    setDimension('over');
+    const p = ANC.doorF.world(0, 0, 6); player.pos.set(p.x, groundAt(p.x, p.z, getHeight(p.x, p.z) + 2), p.z); player.vel.set(0, 0, 0); resetPose();
+    player.yaw = ANC.doorYaw; cam.yaw = player.yaw + Math.PI; player.R.root.position.copy(player.pos); cam.target.set(player.pos.x, player.pos.y + 1.6, player.pos.z);
+    lastRegion = regionAt(p.x, p.z); UI.flash(0, 1.6);
+  }, 550);
+}
+function updateVault(dt, t) {
+  const P = player;
+  const d = Math.hypot(P.pos.x, P.pos.z); if (d > VAULT.R) { P.pos.x *= VAULT.R / d; P.pos.z *= VAULT.R / d; }
+  VAULT.wake = Math.min(1, (VAULT.wake || 0) + dt * 0.25);
+  for (const r of VAULT.rings) r.ring.rotation.y += dt * r.s * (0.3 + VAULT.wake);
+  VAULT.orrery.rotation.y += dt * 0.05;
+  for (const g of VAULT.gears) g.g.rotateZ(dt * g.s);
+  VAULT.starMap.rotation.y += dt * 0.12;
+  for (const R of VAULT.relics) { R.m.position.y = R.pos.y + 1.2 + Math.sin(t * 1.5 + R.pos.x) * 0.18; R.m.rotation.y += dt * 0.8; }
+  VAULT.dust.position.y = Math.sin(t * 0.1) * 0.5;
+  VAULT.guardianLook = Math.max(0, (VAULT.guardianLook || 0) - dt);
+  if (Math.random() < dt * 12 && VAULT.conduits) { const [a, b] = pick(VAULT.conduits); const k = (t * 0.4 + Math.random()) % 1; sparks.spawn(lerp(a.x, b.x, k), lerp(a.y, b.y, k) + 0.3, lerp(a.z, b.z, k), 0, 0.3, 0, new THREE.Color(0.8, 2.2, 3), 0.2, 0.8); }
+  if (Math.random() < dt * 6) sparks.spawn(rr(-1, 1), vaultFloorAt(0, -8) + 9 + rr(-1, 1), -8 + rr(-1, 1), rr(-1, 1), rr(-1, 1), rr(-1, 1), new THREE.Color(3, 2.2, 0.8), 0.2, 1.2);
+}
+function vaultCompassMarks() {
+  const m = [{ p: VAULT.exitPos, icon: 'vault', c: '#e8e8f0', dim: true }];
+  for (const R of VAULT.relics) if (!hasRelic(R.k)) m.push({ p: R.pos, icon: R.k, c: '#' + new THREE.Color(RELICS[R.k].color).getHexString() });
+  return m;
+}
+
+// ---------- what the relics do ----------
+function updateRelics(dt, t) {
+  const P = player;
+  // Skyfin: in the Blissless, hold Space in the air and you soar instead of gliding down
+  const soar = DIM === 'bliss' && hasRelic('skyfin') && P.gliding;
+  if (soar) {
+    const ground = getHeight(P.pos.x, P.pos.z);
+    const up = P.pos.y < ground + 140 ? 7.5 : 0;
+    P.vel.y += (up - P.vel.y) * Math.min(1, dt * 1.8);
+    const hs = Math.hypot(P.vel.x, P.vel.z); if (hs < 19) { P.vel.x += Math.sin(P.yaw) * 10 * dt; P.vel.z += Math.cos(P.yaw) * 10 * dt; }
+    P.st = P.maxSt; P.stamLock = 0;
+    if (Math.random() < dt * 40) { const w = new V3(Math.sin(P.yaw + Math.PI / 2), 0, Math.cos(P.yaw + Math.PI / 2)); const s = Math.random() < 0.5 ? -1 : 1; sparks.spawn(P.pos.x + w.x * s * 1.2, P.pos.y + 1.3, P.pos.z + w.z * s * 1.2, 0, 0, 0, new THREE.Color(0.8, 2.4, 3.2), 0.25, 0.8); }
+  }
+  if (!ANC.fins) {
+    ANC.fins = new THREE.Group(); const m = makeRelicMesh('skyfin'); m.scale.setScalar(1.1); m.rotation.x = 0.2; ANC.fins.add(m); ANC.fins.position.set(0, 0.25, -0.3);
+    player.R.torso.add(ANC.fins);
+  }
+  ANC.fins.visible = soar; if (soar) ANC.fins.children[0].children.forEach((c, i) => { if (i < 2) c.rotation.y = Math.sin(t * 6) * 0.25 * (i ? 1 : -1); });
+  // Aegis Sun: a warm ward that keeps the Limbo from wearing you down
+  if (!ANC.ward) { ANC.ward = new THREE.Mesh(new THREE.IcosahedronGeometry(2.2, 2), new THREE.MeshBasicMaterial({ color: new THREE.Color(0.5, 0.35, 0.1), transparent: true, opacity: 0.18, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.BackSide })); }
+  const ward = DIM === 'limbo' && hasRelic('aegis');
+  if (ward && ANC.ward.parent !== LIMBO.scene) LIMBO.scene.add(ANC.ward);
+  ANC.ward.visible = ward; if (ward) { ANC.ward.position.copy(P.pos).add(new V3(0, 1.1, 0)); ANC.ward.scale.setScalar(1 + Math.sin(t * 2) * 0.04); }
+}
+// the Limbo wears you down: without the Aegis, your strength drains away after a while
+function limboWear(dt) {
+  const P = player;
+  if (hasRelic('aegis') || P.dead) { LIMBO.wear = 0; return; }
+  LIMBO.wear = (LIMBO.wear || 0) + dt;
+  if (LIMBO.wear < 30) return;
+  P.hp -= dt * 1.4; P.lastHurt = clock.elapsed; P.ap = Math.max(0, P.ap - dt * 3);
+  LIMBO.wearFx = (LIMBO.wearFx || 0) - dt; if (LIMBO.wearFx <= 0) { LIMBO.wearFx = 2.5; UI.hurt(0.45); setTimeout(() => UI.hurt(0.15), 300); AUDIO.lostSigh(); }
+  if (P.hp <= 1) { P.hp = 1; LIMBO.wear = 0; hurtPlayer(5, null, true); }
+}
+
+// put the world back the way the save remembers it
+function restoreAncient() {
+  const A = save.ancient;
+  for (const i of A.runes) if (ANC.runes[i]) wakeRune(ANC.runes[i], true);
+  ANC.dials.forEach((D, i) => { D.val = A.dials[i] || 0; D.mesh.rotation.z = D.val * Math.PI / 3; });
+  if (A.open) openDoor(true);
+  for (const R of VAULT.relics) if (hasRelic(R.k)) { R.m.visible = false; R.beam.visible = false; }
+}
+/* =========================================================================
+   The Red Tornado, and growing the lily back.
+   In the Limbo a countdown runs. If you have not got out when it reaches
+   zero, a red tornado comes. It hunts you for a couple of minutes, pulls
+   you in, throws you about, and if it passes the golden lily (or catches
+   you carrying it) the lily dies.
+   When the storm has passed and the dust has settled, the Limbo gives up
+   what it has been hiding, and the lily can be grown again:
+     seed husk     left where the lily died
+     bone trowel   at a broken portal ring; dig ember soil from the glowing vents
+     sun shards    in the other broken rings
+     rusty can     a lost traveller hands it over; fill it with tears at the weeping spring
+     merge:  seed husk + ember soil   = potted seed
+             rusty can + sun tear     = can of tears
+             sun shard + sun shard    = sun lamp
+   Plant the potted seed where the lily grew, water it, light it, and wait.
+   ========================================================================= */
+const STORM_IN = 240, STORM_LEN = 150, CALM_LEN = 120;
+const STORM = { T: null, pos: new V3(), vel: new V3(), seekT: 0, target: null, hurtT: 0, gustT: 0, picks: [], fade: 0 };
+const tornadoMat = (dark) => new THREE.ShaderMaterial({
+  uniforms: { uTime: U.uTime, uFade: { value: 0 }, uDark: { value: dark ? 1 : 0 } }, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+  vertexShader: `uniform float uTime; varying vec2 vUv; void main(){ vUv = uv; vec3 p = position; float h = uv.y; p.x += sin(h*3.0 + uTime*0.9)*h*h*6.0; p.z += cos(h*2.5 + uTime*0.7)*h*h*5.0; gl_Position = projectionMatrix*modelViewMatrix*vec4(p,1.); }`,
+  fragmentShader: `uniform float uTime; uniform float uFade; uniform float uDark; varying vec2 vUv; ${GLSL_NOISE}
+    void main(){
+      float n = aw_fbm(vec2(vUv.x*7.0 - uTime*(2.2 + uDark) + vUv.y*5.0, vUv.y*4.0 - uTime*0.6));
+      float bands = 0.5 + 0.5*sin(vUv.x*TAU_*3.0 + vUv.y*14.0 - uTime*6.0 + n*4.0);
+      vec3 col = mix(vec3(0.09,0.01,0.01), vec3(0.9,0.16,0.06), n*bands*bands) * (1.0 - uDark*0.8);
+      float a = smoothstep(0.0, 0.08, vUv.y) * (1.0 - smoothstep(0.75, 1.0, vUv.y)) * (0.35 + 0.65*n) * (0.55 + 0.45*bands);
+      gl_FragColor = vec4(col, clamp(a * 1.7, 0.0, 0.95) * uFade);
+    }`.replace(/TAU_/g, '6.2831'),
+});
+function buildTornado() {
+  const g = new THREE.Group();
+  const mk = (r0, r1, h, dark) => { const geo = new THREE.CylinderGeometry(r1, r0, h, 40, 24, true); geo.translate(0, h / 2, 0); const m = new THREE.Mesh(geo, tornadoMat(dark)); m.renderOrder = 6; m.frustumCulled = false; g.add(m); return m; };
+  const outer = mk(4.5, 30, 85, false), inner = mk(2.2, 16, 80, true);
+  const debris = [];
+  for (let i = 0; i < 18; i++) { const m = new THREE.Mesh(makeRock(0, 500 + i), natureMat); const s = rr(0.3, 1.2); m.scale.setScalar(s); g.add(m); debris.push({ m, a: rr(0, TAU), h: rr(2, 45), sp: rr(1, 2.2) }); }
+  g.visible = false; LIMBO.scene.add(g);
+  STORM.T = { g, outer, inner, debris };
+}
+function stormState() {
+  const L = save.limbo;
+  if (!L.storm) L.storm = { phase: 'wait', t: STORM_IN };
+  return L.storm;
+}
+function resetStorm() { const L = save.limbo; L.storm = { phase: 'wait', t: STORM_IN }; if (STORM.T) { STORM.T.g.visible = false; STORM.fade = 0; } }
+function startTornado() {
+  const P = player, a = rr(0, TAU);
+  STORM.pos.set(P.pos.x + Math.cos(a) * 90, 0, P.pos.z + Math.sin(a) * 90);
+  const d = Math.hypot(STORM.pos.x, STORM.pos.z); if (d > 120) STORM.pos.multiplyScalar(120 / d);
+  STORM.vel.set(0, 0, 0); STORM.seekT = 0; STORM.fade = 0; STORM.T.g.visible = true;
+  AUDIO.tornadoHorn(); cam.shake = 0.8; UI.toast('tornado', '!');
+  UI.flash(0.45, 0.1, '#5a0402'); setTimeout(() => UI.flash(0, 1.5), 150);
+}
+function killLily(torn) {
+  const L = save.limbo, W = LIMBO.way;
+  if (L.lilyDead) return;
+  L.lilyDead = true; L.huskTaken = false; L.bed = 0; L.grow = 0;
+  W.taken = true; W.carry = false; W.lily.visible = false; LIMBO.deadLily.visible = true;
+  STORM.picks.forEach(p => p.taken = false);
+  sparks.burst(W.seedPos.clone().add(new V3(0, 1, 0)), 120, new THREE.Color(2.4, 0.4, 0.2), 10, 0.5, 1.6, 0, 2);
+  AUDIO.lostSigh(); AUDIO.riftWarn(3); UI.toast('ghostlily', '✕');
+  if (torn) UI.emote(player.pos.clone().add(new V3(0, 2.6, 0)), 'tornado');
+  writeSave();
+}
+function restoreLily() {
+  const L = save.limbo, W = LIMBO.way;
+  L.lilyDead = false; L.bed = 0; L.grow = 0; L.huskTaken = false;
+  W.taken = false; W.lily.visible = true; LIMBO.deadLily.visible = false; updateBedLook();
+}
+// one call after a load, or whenever you arrive: make the world match the save
+function syncLimboState() {
+  const L = save.limbo; stormState();
+  if (L.lilyDead) { LIMBO.way.taken = true; LIMBO.way.lily.visible = false; LIMBO.deadLily.visible = true; } else { LIMBO.deadLily.visible = false; }
+  if (L.storm.phase === 'storm') { startTornado(); }
+  updateBedLook();
+}
+function updateStorm(dt, t) {
+  const L = save.limbo, S = stormState(), P = player, W = LIMBO.way, T = STORM.T;
+  if (W.open) { T.g.visible = false; return; }  // the way home is open: the storm cannot reach you now
+  S.t -= dt;
+  if (S.phase === 'wait' && S.t <= 0) { S.phase = 'storm'; S.t = STORM_LEN; startTornado(); }
+  else if (S.phase === 'storm' && S.t <= 0) {
+    // it wears itself out
+    if (L.lilyDead && !L.remnants) { S.phase = 'calm'; S.t = CALM_LEN; } else { S.phase = 'wait'; S.t = STORM_IN; }
+    UI.toast('tornado', '✓');
+  } else if (S.phase === 'calm' && S.t <= 0) {
+    L.remnants = true; S.phase = 'wait'; S.t = STORM_IN;
+    AUDIO.relic(1); UI.toast('hourglass', '✓'); UI.emote(P.pos.clone().add(new V3(0, 2.6, 0)), 'eye');
+    writeSave();
+  }
+  // the tornado itself
+  const on = S.phase === 'storm';
+  STORM.fade += ((on ? Math.min(1, S.t / 6) : 0) - STORM.fade) * Math.min(1, dt * 1.5);
+  T.g.visible = STORM.fade > 0.01;
+  if (!T.g.visible) return;
+  T.outer.material.uniforms.uFade.value = STORM.fade; T.inner.material.uniforms.uFade.value = STORM.fade;
+  if (on) {
+    STORM.seekT -= dt;
+    if (STORM.seekT <= 0) { STORM.seekT = rr(5, 9); STORM.target = !L.lilyDead && !W.taken && Math.random() < 0.35 ? W.seedPos : null; }
+    const tg = STORM.target || P.pos;
+    const dx = tg.x - STORM.pos.x, dz = tg.z - STORM.pos.z, dd = Math.hypot(dx, dz) || 1;
+    const sp = 4.6 + Math.sin(t * 0.3) * 0.8;
+    STORM.vel.x += ((dx / dd) * sp + Math.sin(t * 0.7) * 2 - STORM.vel.x) * Math.min(1, dt * 0.6);
+    STORM.vel.z += ((dz / dd) * sp + Math.cos(t * 0.5) * 2 - STORM.vel.z) * Math.min(1, dt * 0.6);
+    STORM.pos.x += STORM.vel.x * dt; STORM.pos.z += STORM.vel.z * dt;
+    const r0 = Math.hypot(STORM.pos.x, STORM.pos.z); if (r0 > 122) STORM.pos.multiplyScalar(122 / r0);
+  }
+  STORM.pos.y = getHeight(STORM.pos.x, STORM.pos.z) - 1;
+  T.g.position.copy(STORM.pos); T.outer.rotation.y += dt * 1.6; T.inner.rotation.y -= dt * 2.4;
+  for (const d of T.debris) { d.a += dt * d.sp; const rad = 3 + d.h * 0.32; d.m.position.set(Math.cos(d.a) * rad, d.h + Math.sin(d.a * 2) * 2, Math.sin(d.a) * rad); d.m.rotation.x += dt * 2; d.m.rotation.y += dt * 1.5; }
+  if (Math.random() < dt * 40 * STORM.fade) smoke.spawn(STORM.pos.x + rr(-6, 6), STORM.pos.y + rr(0, 3), STORM.pos.z + rr(-6, 6), rr(-4, 4), rr(2, 6), rr(-4, 4), new THREE.Color(0.32, 0.05, 0.03), rr(2, 4), rr(2, 4));
+  if (!on) return;
+  // what it does to you
+  const px = P.pos.x - STORM.pos.x, pz = P.pos.z - STORM.pos.z, d = Math.hypot(px, pz);
+  const near = clamp(1 - d / 34);
+  cam.shake = Math.max(cam.shake || 0, near * 0.5);
+  STORM.gustT -= dt; if (STORM.gustT <= 0 && d < 120) { STORM.gustT = 0.45; AUDIO.gust(clamp(1 - d / 110)); }
+  if (d < 34 && !P.dead) {
+    const pull = near * near * 7.5;
+    P.pos.x -= (px / (d || 1)) * pull * dt + (-pz / (d || 1)) * pull * 0.6 * dt;  // drawn in, and round
+    P.pos.z -= (pz / (d || 1)) * pull * dt + (px / (d || 1)) * pull * 0.6 * dt;
+    if (d < 6.5) {
+      P.vel.y = Math.max(P.vel.y, 10); P.onGround = false; P.gliding = false;
+      STORM.hurtT -= dt; if (STORM.hurtT <= 0) { STORM.hurtT = 0.6; hurtPlayer(hasRelic('aegis') ? 4 : 9, STORM.pos.clone()); }
+      if (W.carry) killLily(true);
+    }
+  }
+  if (!L.lilyDead && !W.taken && Math.hypot(STORM.pos.x - W.seedPos.x, STORM.pos.z - W.seedPos.z) < 14) killLily(false);
+}
+
+// ---------- what the Limbo hides, and the lily bed ----------
+function buildLimboRemnants() {
+  const W = LIMBO.way, S = LIMBO.scene;
+  // the dead lily: grey, bent, still holding a seed
+  const dead = new THREE.Group(); dead.position.copy(W.lily.position);
+  const dg = makeHerbGeo('ghostlily').clone(); const c = dg.attributes.color; for (let i = 0; i < c.count; i++) { const L = (c.getX(i) + c.getY(i) + c.getZ(i)) / 3 * 0.45; c.setXYZ(i, L, L * 0.95, L * 0.9); }
+  const dm = new THREE.Mesh(dg, natureMat); dm.rotation.z = 0.5; dm.scale.set(1, 0.6, 1); dead.add(dm);
+  dead.visible = false; S.add(dead); LIMBO.deadLily = dead;
+  LIMBO.interact.push({ pos: W.seedPos, r: 2.2, icon: 'seedhusk', ok: () => save.limbo.lilyDead && !save.limbo.huskTaken && !save.limbo.bed, act: () => { save.limbo.huskTaken = true; save.inv.seedhusk++; UI.toast('seedhusk', '+1'); AUDIO.harvest(); dead.visible = false; writeSave(); } });
+  // the lily bed: plant, water, light
+  const bed = new THREE.Group(); bed.position.copy(W.seedPos); S.add(bed);
+  const mound = new THREE.Mesh(new THREE.SphereGeometry(0.9, 12, 8, 0, TAU, 0, Math.PI / 2), M(0x3a1a10)); mound.scale.y = 0.4; bed.add(mound);
+  const sprout = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.6, 5), M(0xffe08a, { glow: 1.6 })); sprout.position.y = 0.5; bed.add(sprout);
+  const lamp = makeRelicMesh('aegis'); lamp.scale.setScalar(0.4); lamp.position.set(0.9, 1.5, 0); bed.add(lamp);
+  LIMBO.bed = { g: bed, mound, sprout, lamp };
+  const need = ['pottedseed', 'tearcan', 'sunlamp'];
+  LIMBO.interact.push({ pos: W.seedPos.clone().add(new V3(0.01, 0, 0)), r: 2.4, icon: () => need[save.limbo.bed] || 'hourglass', ok: () => save.limbo.lilyDead && (save.limbo.huskTaken || save.limbo.bed > 0) && save.limbo.bed < 3, act: tendBed });
+  // the remnants, which appear only once the storm has passed over a dead lily
+  const ruins = LIMBO.ruins || [];
+  const pick = (k, pos, icon) => { const m = new THREE.Group(); const glow = new THREE.Mesh(new THREE.OctahedronGeometry(0.25, 0), M(ITEMS[k].color, { glow: 2.5 })); m.add(glow); m.position.copy(pos).add(new V3(0, 0.8, 0)); S.add(m); const p = { k, m, pos, taken: false }; STORM.picks.push(p); LIMBO.interact.push({ pos, r: 2.4, icon: icon || k, ok: () => save.limbo.remnants && !p.taken && !(k === 'trowel' && save.inv.trowel > 0), act: () => { p.taken = true; save.inv[k]++; UI.toast(k, '+1'); AUDIO.harvest(); sparks.burst(m.position.clone(), 30, new THREE.Color(ITEMS[k].color).multiplyScalar(3), 3, 0.3, 1, -1); writeSave(); } }); return p; };
+  if (ruins[0]) pick('trowel', ruins[0]);
+  for (let i = 1; i < Math.min(4, ruins.length); i++) pick('sunshard', ruins[i]);
+  // ember vents: dig with the trowel
+  LIMBO.vents = [];
+  for (const [a, d] of [[0.9, 70], [3.4, 95], [5.1, 55]]) {
+    const x = Math.cos(a) * d, z = Math.sin(a) * d, y = limboHeightAt(x, z);
+    const v = new THREE.Mesh(new THREE.CircleGeometry(1.6, 14), new THREE.MeshBasicMaterial({ color: new THREE.Color(2.4, 0.5, 0.15) })); v.rotation.x = -Math.PI / 2; v.position.set(x, y + 0.06, z); S.add(v);
+    const vent = { pos: new V3(x, y, z), m: v };
+    LIMBO.vents.push(vent);
+    LIMBO.interact.push({ pos: vent.pos, r: 2.6, icon: 'embersoil', hold: () => true, holdTime: 1.2, holdColor: new THREE.Color(2.4, 0.6, 0.2), ok: () => save.limbo.remnants, act: () => {
+      if (!save.inv.trowel) { AUDIO.fizzle(); UI.toast('trowel', '?'); return; }
+      save.inv.embersoil++; UI.toast('embersoil', '+1'); AUDIO.harvest(); sparks.burst(vent.pos.clone().add(new V3(0, 0.5, 0)), 30, new THREE.Color(3, 0.8, 0.2), 4, 0.3, 1, -2); writeSave();
+    } });
+  }
+  // the weeping spring
+  const sx = Math.cos(4.2) * 82, sz = Math.sin(4.2) * 82, sy = limboHeightAt(sx, sz);
+  const pool = new THREE.Mesh(new THREE.CircleGeometry(3, 24), new THREE.MeshBasicMaterial({ color: new THREE.Color(1.6, 1.0, 0.4), transparent: true, opacity: 0.85 })); pool.rotation.x = -Math.PI / 2; pool.position.set(sx, sy + 0.08, sz); S.add(pool);
+  const SB = new Batch(); const SF = new Frame(SB, sx, sy - 0.3, sz); for (let k = 0; k < 7; k++) { const a = k / 7 * TAU; SF.box(0.9, 0.7, 0.9, Math.cos(a) * 3.4, 0.2, Math.sin(a) * 3.4, col(0x2a0a08), { ry: a }); } SF.cone(1.2, 7, 5, -3.8, 3.5, -1.5, col(0x120808)); for (const m of SB.build(true)) { m.removeFromParent(); S.add(m); }
+  LIMBO.spring = new V3(sx, sy, sz);
+  LIMBO.interact.push({ pos: LIMBO.spring, r: 3.6, icon: 'suntear', hold: () => true, holdTime: 1.0, holdColor: new THREE.Color(2.6, 1.8, 0.6), ok: () => save.limbo.remnants, act: () => { save.inv.suntear++; UI.toast('suntear', '+1'); AUDIO.wisp(3); writeSave(); } });
+  // one of the lost has been keeping a rusty can all this time
+  const keeper = LIMBO.lost[4];
+  if (keeper) LIMBO.interact.unshift({ pos: keeper.pos, r: 2.8, icon: 'rustycan', ok: () => save.limbo.remnants && !save.inv.rustycan && !save.inv.tearcan, act: () => { keeper.look = 3; save.inv.rustycan++; UI.toast('rustycan', '+1'); UI.emote(keeper.pos.clone().add(new V3(0, 2.6, 0)), 'heartE'); AUDIO.gift(); writeSave(); } });
+  updateBedLook();
+}
+function tendBed() {
+  const L = save.limbo, need = ['pottedseed', 'tearcan', 'sunlamp'][L.bed];
+  if (!save.inv[need]) { AUDIO.fizzle(); UI.toast(need, '?'); return; }
+  save.inv[need]--; UI.toast(need, '-1');
+  if (need === 'tearcan') { save.inv.rustycan++; }   // the can is kept, empty
+  L.bed++; AUDIO.bloom();
+  sparks.burst(LIMBO.way.seedPos.clone().add(new V3(0, 0.6, 0)), 40, new THREE.Color(2.6, 2.0, 0.8), 4, 0.4, 1.2, -1);
+  if (L.bed === 3) L.grow = 0;
+  updateBedLook(); writeSave();
+}
+function updateBedLook() {
+  const B = LIMBO.bed; if (!B) return; const s = save.limbo.bed || 0;
+  B.g.visible = !!save.limbo.lilyDead && s > 0;
+  B.sprout.visible = s >= 2; B.lamp.visible = s >= 3;
+  B.mound.material.color.set(s >= 2 ? 0x5a2a14 : 0x3a1a10);
+}
+function updateLilyBed(dt, t) {
+  const L = save.limbo; if (!L.lilyDead || L.bed < 3) return;
+  L.grow = (L.grow || 0) + dt;
+  const k = clamp(L.grow / 40);
+  LIMBO.bed.sprout.scale.setScalar(1 + k * 3); LIMBO.bed.sprout.position.y = 0.5 + k * 0.6;
+  if (Math.random() < dt * (6 + k * 20)) sparks.spawn(LIMBO.way.seedPos.x + rr(-0.6, 0.6), LIMBO.way.seedPos.y + rr(0.3, 1.5), LIMBO.way.seedPos.z + rr(-0.6, 0.6), 0, rr(0.3, 1), 0, new THREE.Color(2.8, 2.2, 0.9), 0.2, 1.4);
+  if (k >= 1) { restoreLily(); AUDIO.relic(2); UI.toast('ghostlily', '+1'); sparks.burst(LIMBO.way.seedPos.clone().add(new V3(0, 1, 0)), 160, new THREE.Color(3, 2.5, 1.1), 8, 0.6, 2, -1, 2); writeSave(); }
+  updateBedLook();
+}
+function updateRemnants(dt, t) {
+  const on = !!save.limbo.remnants;
+  for (const p of STORM.picks) { p.m.visible = on && !p.taken && !(p.k === 'trowel' && save.inv.trowel > 0); if (p.m.visible) { p.m.rotation.y += dt * 2; p.m.position.y = p.pos.y + 0.8 + Math.sin(t * 2 + p.pos.x) * 0.15; } }
+  for (const v of LIMBO.vents) v.m.material.color.setRGB(on ? 2.4 + Math.sin(t * 3 + v.pos.x) * 0.6 : 0.6, on ? 0.5 : 0.12, on ? 0.15 : 0.05);
+  updateLilyBed(dt, t);
 }
 /* =========================================================================
    Boot, title sequence, input, main loop
@@ -5866,12 +7237,13 @@ async function boot() {
   buildVillage(); buildLumenTree(); setLoad(0.7); await frame();
   buildRaceCamps(); buildRuins(); buildWaystones(); buildIslands(); buildCampDecor(); buildPortalOfDespair(); setLoad(0.76); await frame();
   buildBliss((p) => setLoad(0.76 + p * 0.04)); setLoad(0.8); lap('blissless'); await frame();
+  buildLimbo(); buildVault(); lap('limbo+vault');
   buildGrass(); buildMotes(); setLoad(0.82); await frame();
   lap('structures+grass'); UI.init();
   spawnPlayer(); applyUpgrades(); player.hp = player.maxHp; player.st = player.maxSt; player.ap = player.maxAp;
   populateFolk(); setupFolkInteractions(); populateWild(); spawnMounts(); setupMountInteractions();
   spawnCamps(); spawnNodes(); spawnChests(); setupWaystones(); setupGuildInteractions();
-  spawnHerbs(); setupHerbalists(); populateBliss();
+  spawnHerbs(); setupHerbalists(); setupGuide(); populateBliss(); buildAncientOverworld(); buildAncientBliss(); restoreAncient(); setupDevPanel();
   for (const t of MOUNT_KEYS) if (save.mounts[t]) { const m = MOUNTS.find(m => m.type === t); if (m) m.bonded = true; }
   ensureOffers();
   for (const c of save.contracts) if (c.type === 'gather') c.progress = Math.min(c.count, save.inv[c.item]);
@@ -5882,7 +7254,7 @@ async function boot() {
   UI.buildMapBase(); setLoad(0.94); await frame();
   camera.position.set(60, 80, 160); camera.lookAt(0, 40, -40);
   placeWater();
-  lap('env+map'); try { renderer.compile(scene, camera); renderer.compile(BLISS.scene, camera); } catch (e) { }
+  lap('env+map'); try { renderer.compile(scene, camera); renderer.compile(BLISS.scene, camera); renderer.compile(LIMBO.scene, camera); renderer.compile(VAULT.scene, camera); } catch (e) { }
   renderFrame(); lap('compile+first frame');
   setLoad(1); await frame();
   $('loading').style.opacity = 0; setTimeout(() => $('loading').remove(), 1300);
@@ -5904,6 +7276,7 @@ function startGame() {
   gameState = 'play';
   cam.target.set(player.pos.x, player.pos.y + 1.6, player.pos.z);
   requestLock();
+  if (save.limbo.stuck) { fallIntoLimbo(true); return; } // once lost, always lost
   setTimeout(() => UI.region(REGIONS.village), 1200);
   lastRegion = 'village';
 }
@@ -5926,8 +7299,9 @@ addEventListener('keydown', (e) => {
     case 'KeyQ': if (!UI.modalOpen()) useDraught(); break;
     case 'Digit1': case 'Digit2': case 'Digit3': summonMount(+e.code.slice(5) - 1); break;
     case 'KeyI': case 'Tab': if (UI.el.inv.classList.contains('on')) { UI.closeModals(); requestLock(); } else if (!UI.modalOpen()) UI.openInventory(); break;
-    case 'KeyM': if (UI.el.mapM.classList.contains('on')) { UI.closeModals(); requestLock(); } else if (DIM === 'bliss') { AUDIO.fizzle(); UI.toast('map', '✕'); } else if (!UI.modalOpen()) UI.openMap(false); break;
+    case 'KeyM': if (UI.el.mapM.classList.contains('on')) { UI.closeModals(); requestLock(); } else if (DIM !== 'over') { AUDIO.fizzle(); UI.toast('map', '✕'); } else if (!UI.modalOpen()) UI.openMap(false); break;
     case 'KeyR': if (UI.el.craft.classList.contains('on')) { UI.closeModals(); requestLock(); } else if (!UI.modalOpen()) UI.openCraft(); break;
+    case 'Backquote': case 'F8': if (DEV_LOCAL) { e.preventDefault(); toggleDevPanel(); } break;
     case 'KeyH': UI.el.hints.classList.toggle('off'); UI.hintTimer = 0; break;
     case 'Escape': if (UI.modalOpen()) UI.closeModals(); else if (!input.locked) UI.open('pause'); break;
   }
@@ -5977,9 +7351,10 @@ function simStep(rdt) {
   const t = U.uTime.value;
   clock.elapsed += gdt;
   updateDay(gameState === 'title' ? rdt * 0.4 : gdt);
-  const inBliss = DIM === 'bliss';
-  if (inBliss) blissAtmos();
-  envT -= rdt; if (envT <= 0) { envT = 3; if (!inBliss) refreshEnv(); }
+  const inBliss = DIM === 'bliss', inLimbo = DIM === 'limbo', inOver = DIM === 'over', inVault = DIM === 'vault';
+  if (inBliss) blissAtmos(); else if (inLimbo) limboAtmos(); else if (inVault) vaultAtmos();
+  envT -= rdt; if (envT <= 0) { envT = 3; if (inOver) refreshEnv(); }
+  updateRift();
   if (gameState === 'title') {
     const a = t * 0.045 + 0.9;
     camera.position.set(Math.cos(a) * 150, 62 + Math.sin(t * 0.1) * 6, Math.sin(a) * 150 + 10);
@@ -5990,13 +7365,15 @@ function simStep(rdt) {
     updateCamera(rdt);
     U.uPlayer.value.copy(player.pos);
     if (!paused) {
-      if (inBliss) { updateBliss(gdt, t); updateBolts(gdt); updateInteract(gdt); }
+      if (inBliss) { updateBliss(gdt, t); updateRunes(gdt, t); updateBolts(gdt); updateInteract(gdt); }
+      else if (inVault) { updateVault(gdt, t); updateBolts(gdt); updateInteract(gdt); }
+      else if (inLimbo) { updateLimbo(gdt, t); updateBolts(gdt); updateInteract(gdt); }
       else {
         updateEnemies(gdt, t); updateBolts(gdt); updateEssence(gdt); updateNodes(gdt); updateInteract(gdt);
-        updateFolk(gdt, t, player); updateWildMounts(gdt, t, player); updatePortal(gdt, t);
+        updateFolk(gdt, t, player); updateWildMounts(gdt, t, player); updatePortal(gdt, t); updateGuide(gdt, t); updateAncientOver(gdt, t);
         revealFog(player.pos.x, player.pos.z, player.mount && player.mount.type === 'ray' ? 140 : 75);
       }
-      updateHerbs(gdt, t); updateBuffs(gdt);
+      updateHerbs(gdt, t); updateBuffs(gdt); updateRelics(gdt, t);
     }
     regionT -= rdt;
     if (regionT <= 0) {
@@ -6007,16 +7384,16 @@ function simStep(rdt) {
     }
     saveT += gdt; if (saveT > 15) { saveT = 0; writeSave(); }
     if (lure) { lure.visible = save.contracts.length === 0 && save.renown === 0; lure.rotation.y += rdt * 1.5; lure.position.y = guild.board.y + 5.2 + Math.sin(t * 2) * 0.25; }
-    UI.update(rdt);
-    const inCombat = !inBliss && ENEMIES.some(e => !e.dead && (e.state === 'chase' || e.state === 'windup' || e.state === 'strike') && e.pos.distanceTo(player.pos) < 40);
+    UI.update(rdt); updateDevPanel();
+    const inCombat = inOver && ENEMIES.some(e => !e.dead && (e.state === 'chase' || e.state === 'windup' || e.state === 'strike') && e.pos.distanceTo(player.pos) < 40);
     AUDIO.tick(rdt, U.uNight.value, player.mount ? player.mount.speed : player.speed, player.pos.y - getHeight(player.pos.x, player.pos.z) + Math.max(0, player.pos.y - 60) * 0.5, inCombat);
   }
-  if (!inBliss) {
+  if (inOver) {
     updateCritters(gameState === 'title' ? dt : gdt, t, gameState === 'title' ? { pos: camera.position, speed: 0 } : player);
     for (const f of DYN) f(paused && gameState === 'play' ? 0 : dt, t);
     updateFires(dt, t, gameState === 'title' ? camera.position : player.pos);
     chunkT -= rdt; if (chunkT <= 0) { chunkT = 0.25; updateChunks(camera.position); }
-  } else for (const f of BLISS.dyn) f(paused ? 0 : dt, t);
+  } else for (const f of (inBliss ? BLISS.dyn : inLimbo ? LIMBO.dyn : VAULT.dyn)) f(paused ? 0 : dt, t);
   for (let i = DYN_ONCE.length - 1; i >= 0; i--) if (!DYN_ONCE[i](dt)) DYN_ONCE.splice(i, 1);
   sparks.update(dt); smoke.update(dt); updateRipples(dt);
   const focus = gameState === 'title' ? new V3(0, 40, -40) : player.pos;
@@ -6026,14 +7403,15 @@ function simStep(rdt) {
   const c = new V3().addScaledVector(lx, Math.round(focus.dot(lx) / texel) * texel).addScaledVector(ly, Math.round(focus.dot(ly) / texel) * texel).addScaledVector(lz, focus.dot(lz));
   sun.target.position.copy(c); sun.position.copy(c).addScaledVector(ld, 320);
   sky.position.copy(camera.position);
-  if (inBliss) placeBlissSun(focus);
+  if (inBliss) placeBlissSun(focus); else if (inLimbo) placeLimboSun(focus);
   placeWater();
   motes.material.uniforms.uScale.value = viewH() * Q.scale;
+  if (LIMBO.motes) LIMBO.motes.material.uniforms.uScale.value = viewH() * Q.scale;
   if (BLISS.motes) BLISS.motes.material.uniforms.uScale.value = viewH() * Q.scale;
   sparks.mat.uniforms.uScale.value = smoke.mat.uniforms.uScale.value = viewH() * Q.scale * 0.5;
 }
 
-window.AW = { BLISS, crossPortal, setDimension, BUFF, HERBS, RECIPES, useItem, player, cam, DAY, input, UI, save, SITES, ENEMIES, MOUNTS, FOLK, guild, startGame, onAttack, onCast, onJump, onDodge, mountUp, dismount, summonMount, getHeight, groundAt, TIME, renderer, TRAMPOLINES };
+window.AW = { BLISS, LIMBO, VAULT, ANC, STORM, enterVault, leaveVault, turnDial, stormState, tendBed, wakeRune, openDoor, startTornado, killLily, fallIntoLimbo, leaveLimbo, riftStrain, GUIDE, talkGuide, crossPortal, setDimension, BUFF, HERBS, RECIPES, useItem, player, cam, DAY, input, UI, save, SITES, ENEMIES, MOUNTS, FOLK, guild, startGame, onAttack, onCast, onJump, onDodge, mountUp, dismount, summonMount, getHeight, groundAt, TIME, renderer, TRAMPOLINES };
 boot().catch(err => { console.error(err); const l = $('loading'); if (l) l.insertAdjacentHTML('beforeend', `<div style="color:#ff8a8a;font-family:var(--body);font-size:18px;max-width:80vw;text-align:center">${String(err && err.message || err)}</div>`); });
 /* =========================================================================
    Trailer director (dev tool). Open the game with ?trailer to get a panel

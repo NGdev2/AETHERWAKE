@@ -414,11 +414,11 @@ function updateFolk(dt, t, player) {
       if (f.R.skirt) f.R.skirt.rotation.x = -1.2;
       blink(f.R, dt); animateHair(f.R, dt, 0, t);
     } else {
-      if (near) { f.target = null; const want = Math.atan2(player.pos.x - f.pos.x, player.pos.z - f.pos.z); f.yaw += angDiff(f.yaw, want) * Math.min(1, dt * 3); }
+      if (near && !f.leading) { f.target = null; const want = Math.atan2(player.pos.x - f.pos.x, player.pos.z - f.pos.z); f.yaw += angDiff(f.yaw, want) * Math.min(1, dt * 3); }
       else if (f.target) {
         const dx = f.target.x - f.pos.x, dz = f.target.z - f.pos.z, d = Math.hypot(dx, dz);
         if (d < 0.5) { f.target = null; f.wait = rr(2, 7); }
-        else { const want = Math.atan2(dx, dz); f.yaw += angDiff(f.yaw, want) * Math.min(1, dt * 4); f.pos.x += Math.sin(f.yaw) * 1.3 * dt; f.pos.z += Math.cos(f.yaw) * 1.3 * dt; move = 0.5; resolveCollisions(f.pos, 0.4, f.pos.y); }
+        else { const want = Math.atan2(dx, dz); f.yaw += angDiff(f.yaw, want) * Math.min(1, dt * 4); const sp = f.speed || 1.3; f.pos.x += Math.sin(f.yaw) * sp * dt; f.pos.z += Math.cos(f.yaw) * sp * dt; move = f.speed ? Math.min(1, f.speed / 7) : 0.5; resolveCollisions(f.pos, 0.4, f.pos.y); }
       } else if ((f.wait -= dt) < 0 && f.wander > 0) f.target = new V3(f.home.x + rr(-f.wander, f.wander), 0, f.home.z + rr(-f.wander, f.wander));
       f.pos.y = groundAt(f.pos.x, f.pos.z, f.pos.y + 0.5);
       animateRig(f.R, dt, move, t, f.gesture > 0 ? { armsBusy: true } : {});
@@ -430,11 +430,11 @@ function updateFolk(dt, t, player) {
         else { f.R.armL.rotation.x = f.R.armR.rotation.x = -1.1; f.R.foreL.rotation.x = f.R.foreR.rotation.x = -1.2; f.R.torso.rotation.x = 0.4; }
         if (f.gesture <= 0) f.R.armR.rotation.z = 0.08;
       }
-      if (near && f.gesture <= 0 && !f.greeted) { f.greeted = true; f.gesture = 1.6; f.gestureKind = 0; }
+      if (near && f.gesture <= 0 && !f.greeted && !f.leading) { f.greeted = true; f.gesture = 1.6; f.gestureKind = 0; }
       if (!near && d2 > 30 * 30) f.greeted = false;
     }
     f.R.root.rotation.y = f.yaw;
-    if (near) { const want = angDiff(f.yaw, Math.atan2(player.pos.x - f.pos.x, player.pos.z - f.pos.z)); f.R.head.rotation.y = clamp(want, -0.9, 0.9); }
+    if (near && !f.leading) { const want = angDiff(f.yaw, Math.atan2(player.pos.x - f.pos.x, player.pos.z - f.pos.z)); f.R.head.rotation.y = clamp(want, -0.9, 0.9); }
   }
 }
 

@@ -64,7 +64,7 @@ function harvestHerb(h) {
   writeSave();
 }
 function updateHerbs(dt) {
-  const P = player, list = DIM === 'bliss' ? BLISS.herbs : HERBS;
+  const P = player, list = DIM === 'over' ? HERBS : DIM === 'bliss' ? BLISS.herbs : [];
   for (const h of list) {
     if (h.taken) { h.respawn -= dt; if (h.respawn <= 0 && h.pos.distanceTo(P.pos) > 60) { h.taken = false; h.m.visible = true; } continue; }
     const d = h.pos.distanceTo(P.pos);
@@ -73,7 +73,7 @@ function updateHerbs(dt) {
   }
 }
 function herbTarget(item) {
-  const def = ITEMS[item]; if (!def || def.crafted) return null;
+  const def = ITEMS[item]; if (!def || def.crafted || (DIM !== 'over' && DIM !== 'bliss')) return null;
   if (def.biome === 'bliss' && DIM !== 'bliss') return PORTAL_POS;
   if (def.biome !== 'bliss' && DIM === 'bliss') return null;
   let best = null, bd = 1e9;
@@ -137,6 +137,8 @@ const RECIPES = [ // a + b = out ×n (order does not matter)
   ['mistmoss', 'glowcap', 'aetherdust', 1], ['duneberry', 'saltkelp', 'treat', 2], ['ghostlily', 'duneberry', 'treat', 3],
   ['pinkthistle', 'petalight', 'windcharm', 1], ['ghostlily', 'pearl', 'prism', 1], ['amber', 'sunstone', 'sunamber', 1],
   ['frostshard', 'mistmoss', 'aetherdust', 1], ['emberroot', 'pinkthistle', 'emberbrew', 1], ['tonic', 'emberbrew', 'heroelixir', 1],
+  ['ghostlily', 'sunamber', 'blissbeacon', 1], // a light that remembers the way between worlds
+  ['seedhusk', 'embersoil', 'pottedseed', 1], ['rustycan', 'suntear', 'tearcan', 1], ['sunshard', 'sunshard', 'sunlamp', 1], // only the Limbo teaches these
 ];
 const findRecipe = (a, b) => RECIPES.findIndex(r => (r[0] === a && r[1] === b) || (r[0] === b && r[1] === a));
 const itemColor = (k) => k === 'draught' ? '#9affc0' : '#' + new THREE.Color(ITEMS[k].color).getHexString();
@@ -149,7 +151,7 @@ function renderCraftPanel(ui) {
   const slot = (i) => `<button class="mslot" type="button" data-slot="${i}">${s[i] ? ic(s[i]) : ''}</button>`;
   const res = !s[0] || !s[1] ? '<div class="mslot res"></div>' : ri < 0 ? `<div class="mslot res bad"><span class="q">✕</span></div>` : known ? `<div class="mslot res">${ic(RECIPES[ri][2])}${RECIPES[ri][3] > 1 ? `<b style="position:absolute;margin:58px 0 0 52px;color:var(--gilt-hi)">×${RECIPES[ri][3]}</b>` : ''}</div>` : `<div class="mslot res"><span class="q">?</span></div>`;
   const owned = Object.keys(ITEMS).filter(k => save.inv[k] > 0).map(k => `<button class="cell" type="button" data-k="${k}">${ic(k)}<b>${save.inv[k]}</b></button>`).join('');
-  const codex = RECIPES.map((r, i) => save.recipes.includes(i)
+  const codex = RECIPES.map((r, i) => (ITEMS[r[2]] && ITEMS[r[2]].limbo && !save.recipes.includes(i)) ? '' : save.recipes.includes(i)
     ? `<div class="rcp">${ic(r[0])}+${ic(r[1])}=${ic(r[2])}</div>`
     : `<div class="rcp unk"><div class="ic">${ICONS.dot}</div>+<div class="ic">${ICONS.dot}</div>=<div class="ic">${ICONS.lock}</div></div>`).join('');
   ui.el.craftBody.innerHTML = `
@@ -193,12 +195,13 @@ function useItem(k) {
     case 'windcharm': BUFF.wind = 60; break;
     case 'heroelixir': BUFF.stam = BUFF.power = BUFF.aether = BUFF.wind = 60; P.hp = P.maxHp; break;
     case 'prism': if (DIM !== 'bliss') ok = false; else BUFF.prism = 120; break;
-    case 'treat': ok = DIM === 'bliss' ? blissFeedNearest() : feedDeer(); break;
+    case 'blissbeacon': ok = useBlissBeacon(); break;
+    case 'treat': ok = DIM === 'bliss' ? blissFeedNearest() : DIM === 'over' ? feedDeer() : false; break;
     default: ok = false;
   }
   if (!ok) { AUDIO.fizzle(); UI.toast(k, '✕'); return false; }
   save.inv[k]--; UI.toast(k, '-1');
-  if (k !== 'treat') { AUDIO.drink(); sparks.burst(P.pos.clone().add(new V3(0, 1.2, 0)), 34, col(ITEMS[k].color).multiplyScalar(3), 3, 0.35, 1, -2); }
+  if (k !== 'treat' && k !== 'blissbeacon') { AUDIO.drink(); sparks.burst(P.pos.clone().add(new V3(0, 1.2, 0)), 34, col(ITEMS[k].color).multiplyScalar(3), 3, 0.35, 1, -2); }
   writeSave(); return true;
 }
 function feedDeer() {

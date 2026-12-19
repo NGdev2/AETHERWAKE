@@ -157,13 +157,15 @@ let terrainColors, terrainGlow;
 
 function getHeight(x, z) {
   if (DIM === 'bliss') return blissHeightAt(x, z);
+  if (DIM === 'limbo') return limboHeightAt(x, z);
+  if (DIM === 'vault') return vaultFloorAt(x, z);
   const gx = clamp((x + HALF) / CELL, 0, SEG - 0.0001), gz = clamp((z + HALF) / CELL, 0, SEG - 0.0001);
   const ix = Math.floor(gx), iz = Math.floor(gz), fx = gx - ix, fz = gz - iz;
   const i = iz * NV + ix;
   return lerp(lerp(HEIGHTS[i], HEIGHTS[i + 1], fx), lerp(HEIGHTS[i + NV], HEIGHTS[i + NV + 1], fx), fz);
 }
 function lavaAt(x, z) {
-  if (!terrainGlow || DIM === 'bliss') return 0;
+  if (!terrainGlow || DIM !== 'over') return 0;
   const ix = Math.round(clamp((x + HALF) / CELL, 0, SEG)), iz = Math.round(clamp((z + HALF) / CELL, 0, SEG));
   return terrainGlow[iz * NV + ix];
 }
@@ -251,10 +253,12 @@ function generateColors(onProgress) {
 const REGIONS = {
   village: 'Hearthmere', tree: 'The Lumen Tree', meadow: 'The Verdant Reach', autumn: 'Emberwood', marsh: 'Gloamfen',
   frost: 'Frostspire Heights', coast: 'The Sunken Shore', desert: 'Sunscorch Dunes', volcanic: 'Cinderreach', bloom: 'Petalfall Vale', lagoon: 'The Azure Lagoon',
-  portal: 'The Portal of Despair', bliss: 'The Blissless', blissHeart: 'The Withered Heart', blissRibs: 'The Ribs of the Old Whale', blissGrove: 'The Pale Grove',
+  portal: 'The Portal of Despair', bliss: 'The Blissless', blissHeart: 'The Withered Heart', blissRibs: 'The Ribs of the Old Whale', blissGrove: 'The Pale Grove', limbo: 'The Dimensional Limbo', vault: 'The Vault of the First Makers',
 };
 function regionAt(x, z) {
   if (DIM === 'bliss') return blissRegionAt(x, z);
+  if (DIM === 'limbo') return 'limbo';
+  if (DIM === 'vault') return 'vault';
   if (PORTAL_POS && Math.hypot(x - PORTAL_POS.x, z - PORTAL_POS.z) < 80) return 'portal';
   if (Math.hypot(x - VILLAGE.x, z - VILLAGE.y) < 120) return 'village';
   if (Math.hypot(x - TREE_POS.x, z - TREE_POS.y) < 95) return 'tree';

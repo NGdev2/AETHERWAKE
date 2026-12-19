@@ -25,12 +25,13 @@ async function boot() {
   buildVillage(); buildLumenTree(); setLoad(0.7); await frame();
   buildRaceCamps(); buildRuins(); buildWaystones(); buildIslands(); buildCampDecor(); buildPortalOfDespair(); setLoad(0.76); await frame();
   buildBliss((p) => setLoad(0.76 + p * 0.04)); setLoad(0.8); lap('blissless'); await frame();
+  buildLimbo(); buildVault(); lap('limbo+vault');
   buildGrass(); buildMotes(); setLoad(0.82); await frame();
   lap('structures+grass'); UI.init();
   spawnPlayer(); applyUpgrades(); player.hp = player.maxHp; player.st = player.maxSt; player.ap = player.maxAp;
   populateFolk(); setupFolkInteractions(); populateWild(); spawnMounts(); setupMountInteractions();
   spawnCamps(); spawnNodes(); spawnChests(); setupWaystones(); setupGuildInteractions();
-  spawnHerbs(); setupHerbalists(); populateBliss();
+  spawnHerbs(); setupHerbalists(); setupGuide(); populateBliss(); buildAncientOverworld(); buildAncientBliss(); restoreAncient(); setupDevPanel();
   for (const t of MOUNT_KEYS) if (save.mounts[t]) { const m = MOUNTS.find(m => m.type === t); if (m) m.bonded = true; }
   ensureOffers();
   for (const c of save.contracts) if (c.type === 'gather') c.progress = Math.min(c.count, save.inv[c.item]);
@@ -41,7 +42,7 @@ async function boot() {
   UI.buildMapBase(); setLoad(0.94); await frame();
   camera.position.set(60, 80, 160); camera.lookAt(0, 40, -40);
   placeWater();
-  lap('env+map'); try { renderer.compile(scene, camera); renderer.compile(BLISS.scene, camera); } catch (e) { }
+  lap('env+map'); try { renderer.compile(scene, camera); renderer.compile(BLISS.scene, camera); renderer.compile(LIMBO.scene, camera); renderer.compile(VAULT.scene, camera); } catch (e) { }
   renderFrame(); lap('compile+first frame');
   setLoad(1); await frame();
   $('loading').style.opacity = 0; setTimeout(() => $('loading').remove(), 1300);
@@ -63,6 +64,7 @@ function startGame() {
   gameState = 'play';
   cam.target.set(player.pos.x, player.pos.y + 1.6, player.pos.z);
   requestLock();
+  if (save.limbo.stuck) { fallIntoLimbo(true); return; } // once lost, always lost
   setTimeout(() => UI.region(REGIONS.village), 1200);
   lastRegion = 'village';
 }
@@ -85,8 +87,9 @@ addEventListener('keydown', (e) => {
     case 'KeyQ': if (!UI.modalOpen()) useDraught(); break;
     case 'Digit1': case 'Digit2': case 'Digit3': summonMount(+e.code.slice(5) - 1); break;
     case 'KeyI': case 'Tab': if (UI.el.inv.classList.contains('on')) { UI.closeModals(); requestLock(); } else if (!UI.modalOpen()) UI.openInventory(); break;
-    case 'KeyM': if (UI.el.mapM.classList.contains('on')) { UI.closeModals(); requestLock(); } else if (DIM === 'bliss') { AUDIO.fizzle(); UI.toast('map', '✕'); } else if (!UI.modalOpen()) UI.openMap(false); break;
+    case 'KeyM': if (UI.el.mapM.classList.contains('on')) { UI.closeModals(); requestLock(); } else if (DIM !== 'over') { AUDIO.fizzle(); UI.toast('map', '✕'); } else if (!UI.modalOpen()) UI.openMap(false); break;
     case 'KeyR': if (UI.el.craft.classList.contains('on')) { UI.closeModals(); requestLock(); } else if (!UI.modalOpen()) UI.openCraft(); break;
+    case 'Backquote': case 'F8': if (DEV_LOCAL) { e.preventDefault(); toggleDevPanel(); } break;
     case 'KeyH': UI.el.hints.classList.toggle('off'); UI.hintTimer = 0; break;
     case 'Escape': if (UI.modalOpen()) UI.closeModals(); else if (!input.locked) UI.open('pause'); break;
   }
@@ -136,9 +139,10 @@ function simStep(rdt) {
   const t = U.uTime.value;
   clock.elapsed += gdt;
   updateDay(gameState === 'title' ? rdt * 0.4 : gdt);
-  const inBliss = DIM === 'bliss';
-  if (inBliss) blissAtmos();
-  envT -= rdt; if (envT <= 0) { envT = 3; if (!inBliss) refreshEnv(); }
+  const inBliss = DIM === 'bliss', inLimbo = DIM === 'limbo', inOver = DIM === 'over', inVault = DIM === 'vault';
+  if (inBliss) blissAtmos(); else if (inLimbo) limboAtmos(); else if (inVault) vaultAtmos();
+  envT -= rdt; if (envT <= 0) { envT = 3; if (inOver) refreshEnv(); }
+  updateRift();
   if (gameState === 'title') {
     const a = t * 0.045 + 0.9;
     camera.position.set(Math.cos(a) * 150, 62 + Math.sin(t * 0.1) * 6, Math.sin(a) * 150 + 10);
@@ -149,13 +153,15 @@ function simStep(rdt) {
     updateCamera(rdt);
     U.uPlayer.value.copy(player.pos);
     if (!paused) {
-      if (inBliss) { updateBliss(gdt, t); updateBolts(gdt); updateInteract(gdt); }
+      if (inBliss) { updateBliss(gdt, t); updateRunes(gdt, t); updateBolts(gdt); updateInteract(gdt); }
+      else if (inVault) { updateVault(gdt, t); updateBolts(gdt); updateInteract(gdt); }
+      else if (inLimbo) { updateLimbo(gdt, t); updateBolts(gdt); updateInteract(gdt); }
       else {
         updateEnemies(gdt, t); updateBolts(gdt); updateEssence(gdt); updateNodes(gdt); updateInteract(gdt);
-        updateFolk(gdt, t, player); updateWildMounts(gdt, t, player); updatePortal(gdt, t);
+        updateFolk(gdt, t, player); updateWildMounts(gdt, t, player); updatePortal(gdt, t); updateGuide(gdt, t); updateAncientOver(gdt, t);
         revealFog(player.pos.x, player.pos.z, player.mount && player.mount.type === 'ray' ? 140 : 75);
       }
-      updateHerbs(gdt, t); updateBuffs(gdt);
+      updateHerbs(gdt, t); updateBuffs(gdt); updateRelics(gdt, t);
     }
     regionT -= rdt;
     if (regionT <= 0) {
@@ -166,16 +172,16 @@ function simStep(rdt) {
     }
     saveT += gdt; if (saveT > 15) { saveT = 0; writeSave(); }
     if (lure) { lure.visible = save.contracts.length === 0 && save.renown === 0; lure.rotation.y += rdt * 1.5; lure.position.y = guild.board.y + 5.2 + Math.sin(t * 2) * 0.25; }
-    UI.update(rdt);
-    const inCombat = !inBliss && ENEMIES.some(e => !e.dead && (e.state === 'chase' || e.state === 'windup' || e.state === 'strike') && e.pos.distanceTo(player.pos) < 40);
+    UI.update(rdt); updateDevPanel();
+    const inCombat = inOver && ENEMIES.some(e => !e.dead && (e.state === 'chase' || e.state === 'windup' || e.state === 'strike') && e.pos.distanceTo(player.pos) < 40);
     AUDIO.tick(rdt, U.uNight.value, player.mount ? player.mount.speed : player.speed, player.pos.y - getHeight(player.pos.x, player.pos.z) + Math.max(0, player.pos.y - 60) * 0.5, inCombat);
   }
-  if (!inBliss) {
+  if (inOver) {
     updateCritters(gameState === 'title' ? dt : gdt, t, gameState === 'title' ? { pos: camera.position, speed: 0 } : player);
     for (const f of DYN) f(paused && gameState === 'play' ? 0 : dt, t);
     updateFires(dt, t, gameState === 'title' ? camera.position : player.pos);
     chunkT -= rdt; if (chunkT <= 0) { chunkT = 0.25; updateChunks(camera.position); }
-  } else for (const f of BLISS.dyn) f(paused ? 0 : dt, t);
+  } else for (const f of (inBliss ? BLISS.dyn : inLimbo ? LIMBO.dyn : VAULT.dyn)) f(paused ? 0 : dt, t);
   for (let i = DYN_ONCE.length - 1; i >= 0; i--) if (!DYN_ONCE[i](dt)) DYN_ONCE.splice(i, 1);
   sparks.update(dt); smoke.update(dt); updateRipples(dt);
   const focus = gameState === 'title' ? new V3(0, 40, -40) : player.pos;
@@ -185,12 +191,13 @@ function simStep(rdt) {
   const c = new V3().addScaledVector(lx, Math.round(focus.dot(lx) / texel) * texel).addScaledVector(ly, Math.round(focus.dot(ly) / texel) * texel).addScaledVector(lz, focus.dot(lz));
   sun.target.position.copy(c); sun.position.copy(c).addScaledVector(ld, 320);
   sky.position.copy(camera.position);
-  if (inBliss) placeBlissSun(focus);
+  if (inBliss) placeBlissSun(focus); else if (inLimbo) placeLimboSun(focus);
   placeWater();
   motes.material.uniforms.uScale.value = viewH() * Q.scale;
+  if (LIMBO.motes) LIMBO.motes.material.uniforms.uScale.value = viewH() * Q.scale;
   if (BLISS.motes) BLISS.motes.material.uniforms.uScale.value = viewH() * Q.scale;
   sparks.mat.uniforms.uScale.value = smoke.mat.uniforms.uScale.value = viewH() * Q.scale * 0.5;
 }
 
-window.AW = { BLISS, crossPortal, setDimension, BUFF, HERBS, RECIPES, useItem, player, cam, DAY, input, UI, save, SITES, ENEMIES, MOUNTS, FOLK, guild, startGame, onAttack, onCast, onJump, onDodge, mountUp, dismount, summonMount, getHeight, groundAt, TIME, renderer, TRAMPOLINES };
+window.AW = { BLISS, LIMBO, VAULT, ANC, STORM, enterVault, leaveVault, turnDial, stormState, tendBed, wakeRune, openDoor, startTornado, killLily, fallIntoLimbo, leaveLimbo, riftStrain, GUIDE, talkGuide, crossPortal, setDimension, BUFF, HERBS, RECIPES, useItem, player, cam, DAY, input, UI, save, SITES, ENEMIES, MOUNTS, FOLK, guild, startGame, onAttack, onCast, onJump, onDodge, mountUp, dismount, summonMount, getHeight, groundAt, TIME, renderer, TRAMPOLINES };
 boot().catch(err => { console.error(err); const l = $('loading'); if (l) l.insertAdjacentHTML('beforeend', `<div style="color:#ff8a8a;font-family:var(--body);font-size:18px;max-width:80vw;text-align:center">${String(err && err.message || err)}</div>`); });

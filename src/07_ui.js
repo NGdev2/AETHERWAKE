@@ -40,6 +40,24 @@ const ICONS = {
   deliver: S(`<path d="M8 16 L24 8 L40 16 V34 L24 42 L8 34 Z"/><path d="M8 16 L24 24 L40 16 M24 24 V42"/>`),
   guild: S(`${[0, 45, 90, 135, 180, 225, 270, 315].map((a, i) => `<path d="M24 24 L${i % 2 ? 26.5 : 27.5} 24 L24 ${i % 2 ? 12 : 3} L${i % 2 ? 21.5 : 20.5} 24Z" transform="rotate(${a} 24 24)" fill="currentColor" fill-opacity="${i % 2 ? .4 : .9}" stroke="none"/>`).join('')}<circle cx="24" cy="24" r="5" fill="#0a0e1c"/><circle cx="24" cy="24" r="5"/>`),
   check: S(`<path d="M10 25 L20 35 L40 12" stroke-width="4"/>`),
+  infinity: S(`<path d="M24 24 C18 15 8 15 8 24 C8 33 18 33 24 24 C30 15 40 15 40 24 C40 33 30 33 24 24Z" stroke-width="3"/>`),
+  tornado: S(`<path d="M6 8 H42 M10 16 H38 M14 24 H32 M17 32 H29 M20 40 H25"/><path d="M42 8 C40 12 36 14 38 16 M32 24 C30 28 26 30 29 32" />`),
+  hourglass: S(`<path d="M12 4 H36 M12 44 H36 M15 4 C15 16 24 20 24 24 C24 28 15 32 15 44 M33 4 C33 16 24 20 24 24 C24 28 33 32 33 44"/><path d="M18 40 L24 34 L30 40Z" fill="currentColor"/>`),
+  trowel: S(`<path d="M22 6 L26 6 L26 18 L24 20 L22 18Z" fill="currentColor" fill-opacity=".3"/><path d="M14 22 H34 L30 38 L24 44 L18 38Z" fill="currentColor" fill-opacity=".25"/><path d="M24 22 V40"/>`),
+  rustycan: S(`<path d="M12 18 H32 V40 H12Z" fill="currentColor" fill-opacity=".2"/><path d="M32 22 L42 14 M32 34 C40 34 40 22 32 22 M16 18 V12 H28 V18"/>`),
+  tearcan: S(`<path d="M12 18 H32 V40 H12Z" fill="currentColor" fill-opacity=".45"/><path d="M32 22 L42 14 M16 18 V12 H28 V18"/><path d="M42 20 C40 24 44 26 42 30" />`),
+  seedhusk: S(`<path d="M24 6 C34 16 34 32 24 42 C14 32 14 16 24 6Z" fill="currentColor" fill-opacity=".25"/><path d="M24 12 V36"/>`),
+  embersoil: S(`<path d="M6 36 C12 26 36 26 42 36Z" fill="currentColor" fill-opacity=".35"/><path d="M18 22 L20 16 M26 20 L27 12 M32 23 L35 17"/>`),
+  suntear: S(`<path d="M24 6 C30 18 36 24 36 31 a12 12 0 0 1-24 0 C12 24 18 18 24 6Z" fill="currentColor" fill-opacity=".35"/>`),
+  sunshard: S(`<path d="M24 4 L34 20 L28 44 L16 30 Z" fill="currentColor" fill-opacity=".3"/><path d="M24 4 L28 44 M16 30 L34 20"/>`),
+  pottedseed: S(`<path d="M12 26 H36 L32 44 H16Z" fill="currentColor" fill-opacity=".3"/><path d="M24 26 V14 M24 18 C18 12 14 14 14 14 M24 16 C30 10 34 12 34 12"/>`),
+  sunlamp: S(`<circle cx="24" cy="20" r="8" fill="currentColor" fill-opacity=".4"/><path d="M24 4 V8 M24 32 V36 M8 20 H12 M36 20 H40 M13 9 L16 12 M35 9 L32 12 M18 36 H30 L28 44 H20Z"/>`),
+  rune: S(`<path d="M14 44 V10 L24 4 L34 10 V44Z" fill="currentColor" fill-opacity=".2"/><path d="M19 18 L24 14 L29 18 M24 14 V34 M19 30 L24 34 L29 30"/>`),
+  vault: S(`<path d="M6 44 V22 C6 10 42 10 42 22 V44" /><path d="M14 44 V24 C14 16 34 16 34 24 V44" fill="currentColor" fill-opacity=".25"/><path d="M4 44 H44"/>`),
+  gear: S(`<circle cx="24" cy="24" r="10" fill="currentColor" fill-opacity=".2"/><circle cx="24" cy="24" r="4"/><path d="M24 6 V12 M24 36 V42 M6 24 H12 M36 24 H42 M11 11 L15 15 M33 33 L37 37 M37 11 L33 15 M15 33 L11 37"/>`),
+  aegis: S(`<circle cx="24" cy="24" r="9" fill="currentColor" fill-opacity=".4"/><path d="M24 4 V10 M24 38 V44 M4 24 H10 M38 24 H44 M10 10 L14 14 M38 38 L34 34 M38 10 L34 14 M10 38 L14 34"/>`),
+  skyfin: S(`<path d="M24 26 L6 14 L10 28 L20 32Z M24 26 L42 14 L38 28 L28 32Z" fill="currentColor" fill-opacity=".35"/><path d="M24 20 V38"/>`),
+  anchor: S(`<circle cx="24" cy="12" r="5"/><path d="M24 17 V42 M14 24 H34 M8 30 C10 40 18 42 24 42 C30 42 38 40 40 30"/>`),
   lock: S(`<rect x="10" y="22" width="28" height="22" rx="2" fill="currentColor" fill-opacity=".2"/><path d="M16 22 V14 a8 8 0 0 1 16 0 V22"/><circle cx="24" cy="32" r="3" fill="currentColor"/>`),
   cervari: S(`<path d="M18 22 C18 30 21 40 24 42 C27 40 30 30 30 22 C30 16 18 16 18 22Z" fill="currentColor" fill-opacity=".2"/><path d="M19 18 L14 4 M14 10 L8 8 M16 12 L10 14 M29 18 L34 4 M34 10 L40 8 M32 12 L38 14"/><path d="M18 22 L10 20 M30 22 L38 20"/>`),
   mossborn: S(`<path d="M10 28 L14 14 L28 10 L38 18 L40 32 L30 42 L16 40Z" fill="currentColor" fill-opacity=".2"/><circle cx="25" cy="27" r="4" fill="currentColor"/><path d="M14 14 C18 8 30 6 38 18"/>`),
@@ -75,6 +93,7 @@ const ICONS = {
   windcharm: S(`<path d="M24 4 V14"/><circle cx="24" cy="18" r="4"/><path d="M24 22 C14 26 10 36 14 44 C22 40 26 32 24 22Z" fill="currentColor" fill-opacity=".25"/><path d="M24 22 C34 26 38 34 36 42 C30 40 26 32 24 22Z" fill="currentColor" fill-opacity=".25"/><path d="M18 36 L22 30 M30 34 L27 29"/>`),
   prism: S(`<path d="M24 6 L40 36 H8 Z" fill="currentColor" fill-opacity=".25"/><path d="M2 22 L18 26"/><path d="M30 24 L46 18 M31 27 L46 26 M32 30 L46 34" stroke-width="1.8"/>`),
   sunamber: S(`<path d="M24 4 L38 18 L24 44 L10 18 Z" fill="currentColor" fill-opacity=".25"/><path d="M10 18 H38 M18 18 L24 4 L30 18 L24 44 L18 18"/><path d="M4 6 L8 9 M44 6 L40 9"/>`),
+  blissbeacon: S(`<path d="M18 10 H30 L32 14 H16 Z M17 14 H31 V36 H17 Z" fill="currentColor" fill-opacity=".25"/><path d="M24 4 V10 M14 38 H34 M20 36 L18 44 M28 36 L30 44 M18 44 H30"/><path d="M24 18 C28 22 28 27 24 31 C20 27 20 22 24 18Z" fill="currentColor"/><path d="M8 24 H12 M36 24 H40 M10 14 L13 16 M38 14 L35 16"/>`),
   heroelixir: S(`<path d="M19 4 H29 V12 C35 15 39 21 39 28 a15 15 0 0 1-30 0 C9 21 13 15 19 12Z" fill="currentColor" fill-opacity=".25"/><path d="M24 18 L26.5 24.5 L33 27 L26.5 29.5 L24 36 L21.5 29.5 L15 27 L21.5 24.5Z" fill="currentColor"/>`),
   // ---- systems ----
   sickle: S(`<path d="M10 42 L20 32"/><path d="M8 40 L12 44"/><path d="M20 32 C34 32 42 20 36 6 C36 18 30 26 18 28Z" fill="currentColor" fill-opacity=".25"/>`),
@@ -158,11 +177,15 @@ const UI = {
     // markers
     const marks = [];
     if (DIM === 'bliss') marks.push(...blissCompassMarks());
+    else if (DIM === 'limbo') marks.push(...limboCompassMarks());
+    else if (DIM === 'vault') marks.push(...vaultCompassMarks());
     else {
     marks.push({ p: guild.board, icon: 'guild', c: '#f6dfa4' });
+    if (GUIDE.f && (GUIDE.state === 'lead' || !save.bliss.visited)) marks.push({ p: GUIDE.f.pos, icon: GUIDE.state === 'lead' ? 'hand' : 'portal', c: '#ffffff', dim: GUIDE.state !== 'lead' });
     if (PORTAL_POS && fogAt(PORTAL_POS.x, PORTAL_POS.z) > 60) marks.push({ p: PORTAL_POS, icon: 'portal', c: '#e8e8f4', dim: true });
     for (const k in HERBALISTS) if (save.contracts.some(c => c.giver === k)) marks.push({ p: HERBALISTS[k].pos, icon: 'mortar', c: '#c9ffb8', dim: true });
     }
+    marks.push(...ancientCompassMarks());
     if (DIM === 'over') for (const c of save.contracts) { const p = contractTarget(c); if (p) marks.push({ p, icon: c.done ? 'check' : contractIcon(c), c: c.done ? '#c9ffb8' : '#efe3c4' }); }
     if (DIM === 'over') for (const w of SITES.waystones) if (!w.active && save.hints.includes(w.id)) marks.push({ p: w.pos, icon: 'waystone', c: '#ffd27a', dim: true });
     while (this.markerEls.length < marks.length) { const d = document.createElement('div'); d.className = 'mk'; this.el.compassInner.appendChild(d); this.markerEls.push(d); }
@@ -214,7 +237,7 @@ const UI = {
     s.classList.remove('go'); void s.offsetWidth; s.classList.add('go');
   },
   hurt(v) { this.el.hurt.style.opacity = v; },
-  flash(v, dur = 0.6) { this.el.flash.style.transition = `opacity ${dur}s`; this.el.flash.style.opacity = v; },
+  flash(v, dur = 0.6, color) { if (color) this.el.flash.style.background = color; else if (v > 0) this.el.flash.style.background = '#fff'; this.el.flash.style.transition = `opacity ${dur}s`; this.el.flash.style.opacity = v; },
   perfect() { this.el.perfect.style.opacity = 1; setTimeout(() => this.el.perfect.style.opacity = 0, 450); this.toast('aether', '✦'); },
   _proj: new V3(),
   toScreen(p) { const v = this._proj.copy(p).project(camera); if (v.z > 1) return null; return [(v.x * 0.5 + 0.5) * innerWidth, (-v.y * 0.5 + 0.5) * innerHeight]; },
@@ -391,7 +414,9 @@ const UI = {
   renderInventory() {
     const cell = (k) => `<div class="cell ${save.inv[k] ? '' : 'empty'}"><div class="ic" style="color:#${new THREE.Color(ITEMS[k].color).getHexString()}">${ICONS[k]}</div><b>${save.inv[k]}</b></div>`;
     const keys = Object.keys(ITEMS);
-    const items = keys.filter(k => !ITEMS[k].herb && !ITEMS[k].crafted).map(cell).join('');
+    const items = keys.filter(k => !ITEMS[k].herb && !ITEMS[k].crafted && !ITEMS[k].limbo).map(cell).join('');
+    const lim = keys.filter(k => ITEMS[k].limbo && save.inv[k] > 0).map(cell).join('');
+    const rel = save.ancient.relics.map(k => `<div class="cell"><div class="ic" style="color:#${new THREE.Color(RELICS[k].color).getHexString()}">${ICONS[k]}</div></div>`).join('');
     const herbs = keys.filter(k => ITEMS[k].herb).map(cell).join('');
     const goods = keys.filter(k => ITEMS[k].crafted).map(k => `<button class="cell use ${save.inv[k] ? '' : 'empty'}" type="button" data-use="${k}"><div class="ic" style="color:#${new THREE.Color(ITEMS[k].color).getHexString()}">${ICONS[k]}</div><b>${save.inv[k]}</b>${ITEMS[k].use ? '<kbd>▸</kbd>' : ''}</button>`).join('');
     const mounts = MOUNT_KEYS.map((k, i) => `<div class="cell mount ${save.mounts[k] ? '' : 'empty'}"><div class="ic">${save.mounts[k] ? ICONS[k] : ICONS.lock}</div><kbd>${i + 1}</kbd></div>`).join('');
@@ -400,6 +425,8 @@ const UI = {
       <div class="invsec"><div class="sech">${ICONS.gather}</div><div class="grid g8">${items}</div></div>
       <div class="invsec"><div class="sech">${ICONS.sickle}</div><div class="grid g8">${herbs}</div></div>
       <div class="invsec"><div class="sech">${ICONS.merge}</div><div class="grid g8">${goods}</div></div>
+      ${lim ? `<div class="invsec"><div class="sech">${ICONS.infinity}</div><div class="grid g8">${lim}</div></div>` : ''}
+      ${rel ? `<div class="invsec"><div class="sech">${ICONS.vault}</div><div class="grid g8">${rel}</div></div>` : ''}
       <div class="invrow">
         <div class="invsec"><div class="sech">${ICONS.draught}</div><div class="grid"><button class="cell use" type="button" id="useDr"><div class="ic">${ICONS.draught}</div><b>${save.draught}</b><kbd>Q</kbd></button></div></div>
         <div class="invsec"><div class="sech">${ICONS.stag}</div><div class="grid">${mounts}</div></div>
@@ -420,7 +447,7 @@ const UI = {
   renderCraft() { renderCraftPanel(this); },
   openShop() { this.renderShop(); this.open('shop'); },
   renderShop() {
-    const sell = Object.keys(ITEMS).map(k => `<button class="cell sellc ${save.inv[k] ? '' : 'empty'}" type="button" data-k="${k}"><div class="ic" style="color:#${new THREE.Color(ITEMS[k].color).getHexString()}">${ICONS[k]}</div><b>${save.inv[k]}</b><span class="price">${ICONS.coin}${ITEMS[k].value}</span></button>`).join('');
+    const sell = Object.keys(ITEMS).filter(k => !ITEMS[k].limbo).map(k => `<button class="cell sellc ${save.inv[k] ? '' : 'empty'}" type="button" data-k="${k}"><div class="ic" style="color:#${new THREE.Color(ITEMS[k].color).getHexString()}">${ICONS[k]}</div><b>${save.inv[k]}</b><span class="price">${ICONS.coin}${ITEMS[k].value}</span></button>`).join('');
     this.el.shopBody.innerHTML = `
       <div class="invsec"><div class="sech">${ICONS.sell}</div><div class="grid g8">${sell}</div></div>
       <div class="invsec"><div class="sech">${ICONS.buy}</div><div class="grid"><button class="cell buyc ${save.gold < DRAUGHT_COST ? 'empty' : ''}" type="button" id="buyDr"><div class="ic">${ICONS.draught}</div><b>${save.draught}</b><span class="price">${ICONS.coin}${DRAUGHT_COST}</span></button></div></div>
@@ -440,6 +467,7 @@ const AUDIO = (() => {
   let outNode, ctx, master, music, sfx, verb, windG, windF, started = false, combat = 0, chordT = 0, noteT = 0, chordI = 0, drumT = 0, mood = 'over';
   // the Blissless: a hushed, dreamy lydian music box instead of the overworld's dorian pads
   const BCHORDS = [[48, 55, 59, 64, 66], [45, 52, 57, 60, 64], [50, 57, 62, 66, 69], [47, 54, 59, 62, 66]];
+  const LCHORDS = [[36, 43, 46, 51], [34, 41, 46, 49], [37, 44, 47, 52], [35, 42, 45, 50]];
   const BSCALE = [72, 74, 76, 78, 79, 81, 83, 84, 86, 88];
   const noiseBuf = () => { const b = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate); const d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; return b; };
   let NB;
@@ -510,8 +538,9 @@ const AUDIO = (() => {
       windG.gain.setTargetAtTime(0.012 + clamp(speed / 14) * 0.05 + clamp(height / 200) * 0.05, t, 0.3);
       windF.frequency.setTargetAtTime(300 + speed * 40 + height * 2, t, 0.3);
       chordT -= dt; noteT -= dt;
-      const bl = mood === 'bliss';
-      if (chordT <= 0) { chordT = bl ? 12 : 9; pad((bl ? BCHORDS : CHORDS)[chordI % (bl ? BCHORDS : CHORDS).length], t, chordT, bl || night > 0.5); chordI++; }
+      const bl = mood === 'bliss', lm = mood === 'limbo';
+      if (chordT <= 0) { const CH = lm ? LCHORDS : bl ? BCHORDS : CHORDS; chordT = lm ? 16 : bl ? 12 : 9; pad(CH[chordI % CH.length], t, chordT, bl || lm || night > 0.5); chordI++; }
+      if (lm && noteT <= 0) { noteT = rr(1.5, 1.8); [0, 0.28].forEach(d => { const o = tone(58, 'sine', t + d, 0.01, 0.18, 0.35, music, 0); o.frequency.exponentialRampToValueAtTime(38, t + d + 0.3); }); if (Math.random() < 0.3) { const m = pick([63, 66, 70, 73]); const o = tone(mtof(m), 'sine', t + 0.5, 1.2, 0.025, 3.5, music, 0.9); o.frequency.exponentialRampToValueAtTime(mtof(m - 1), t + 4); } }
       if (bl && noteT <= 0) { noteT = rr(0.9, 2.6); if (Math.random() < 0.8) { const m = pick(BSCALE); tone(mtof(m), 'sine', t, 0.004, 0.05, 2.6, music, 0.9); tone(mtof(m) * 2.01, 'sine', t, 0.004, 0.012, 1.2, music, 0.9); } }
       if (noteT <= 0) {
         noteT = combat > 0.5 ? rr(0.18, 0.4) : rr(0.6, 2.2) * (night > 0.5 ? 1.5 : 1);
@@ -558,6 +587,15 @@ const AUDIO = (() => {
     riser(d = 2) { if (!started) return; const t = now(); noise(t, d, 200, 7000, 0.07, 'bandpass', 3, 0.5); const o = tone(220, 'sawtooth', t, d * 0.9, 0.025, 0.3, sfx, 0.6); o.frequency.exponentialRampToValueAtTime(880, t + d); },
     ui() { if (!started) return; noise(now(), 0.08, 2000, 1200, 0.04, 'bandpass'); },
     setMood(m) { mood = m; chordT = 0; },
+    gust(v) { if (!started || v <= 0) return; noise(now(), 0.7, 300 + v * 500, 120, 0.12 * v, 'lowpass', 1, 0.3); },
+    tornadoHorn() { if (!started) return; const t = now(); [36, 37, 43].forEach((m, i) => { const o = tone(mtof(m), 'sawtooth', t + i * 0.15, 1.2, 0.09, 4, sfx, 0.7); o.frequency.exponentialRampToValueAtTime(mtof(m - 5), t + 4); }); noise(t, 4, 400, 100, 0.2, 'lowpass', 1, 1.5); },
+    grind() { if (!started) return; const t = now(); noise(t, 0.45, 180, 900, 0.12, 'bandpass', 3, 0.2); tone(55, 'square', t, 0.02, 0.03, 0.4, sfx, 0.2); },
+    doorOpen() { if (!started) return; const t = now(); noise(t, 3.4, 120, 300, 0.22, 'lowpass', 1, 1.2); [48, 55, 60, 64, 67, 72].forEach((m, i) => tone(mtof(m), 'triangle', t + 1 + i * 0.25, 0.02, 0.05, 2.5, sfx, 0.9)); },
+    relic(i) { if (!started) return; const t = now(); const base = [62, 67, 72][i] || 67; [0, 4, 7, 11, 14].forEach((s, k) => tone(mtof(base + s), 'sine', t + k * 0.12, 0.005, 0.06, 2.2, sfx, 0.9)); tone(mtof(base - 12), 'triangle', t, 0.05, 0.05, 2.5, sfx, 0.6); },
+    riftWarn(l) { if (!started) return; const t = now(); [0, 6].forEach((s, i) => tone(mtof(50 + s - l), 'sawtooth', t + i * 0.02, 0.05, 0.05 + l * 0.02, 1.6, sfx, 0.6)); noise(t, 1.2, 200, 80, 0.08 * l, 'lowpass', 1, 0.5); },
+    limboFall() { if (!started) return; const t = now(); const o = tone(220, 'sawtooth', t, 0.05, 0.12, 4, sfx, 0.8); o.frequency.exponentialRampToValueAtTime(25, t + 4); noise(t, 4, 2000, 60, 0.25, 'lowpass', 1, 1.5); [69, 68, 66, 63, 61, 58].forEach((m, i) => tone(mtof(m), 'sine', t + 0.6 + i * 0.35, 0.02, 0.05, 2.2, sfx, 0.9)); },
+    limboWrap() { if (!started) return; const t = now(); noise(t, 0.9, 3000, 200, 0.1, 'bandpass', 1.2, 0.6); const o = tone(300, 'sine', t, 0.01, 0.06, 0.9, sfx, 0.8); o.frequency.exponentialRampToValueAtTime(60, t + 0.9); },
+    lostSigh() { if (!started) return; const t = now(); noise(t, 1.6, 500, 300, 0.05, 'bandpass', 2, 0.8); [63, 62].forEach((m, i) => tone(mtof(m), 'triangle', t + i * 0.5, 0.2, 0.03, 1.4, sfx, 0.7)); },
     portal() { if (!started) return; const t = now(); noise(t, 1.6, 120, 3000, 0.16, 'bandpass', 1.5, 0.8); const o = tone(90, 'sawtooth', t, 0.4, 0.06, 1.4, sfx, 0.7); o.frequency.exponentialRampToValueAtTime(30, t + 1.6); [88, 84, 81, 76, 72, 69].forEach((m, i) => tone(mtof(m), 'sine', t + 0.2 + i * 0.09, 0.005, 0.05, 1.4, sfx, 0.9)); },
     bloom() { if (!started) return; const t = now(); noise(t, 2.4, 200, 5000, 0.08, 'bandpass', 1, 0.8); [60, 64, 67, 71, 74, 78, 79, 83, 86].forEach((m, i) => tone(mtof(m), 'triangle', t + i * 0.1, 0.01, 0.06, 2.2, sfx, 0.9)); },
     chirp(kind) { if (!started) return; const t = now();
