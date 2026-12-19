@@ -167,6 +167,8 @@ function buildAncientBliss() {
     const r3 = makeRuneStone(BLISS.scene, p3, 2);
     BLISS.interact.push({ pos: p3, r: 2.4, icon: 'eye', ok: () => !r3.lit && ANC.runes[1] && ANC.runes[1].lit, act: () => wakeRune(r3) });
     addCollider({ x: p3.x, z: p3.z, r: 0.7, top: p3.y + 1.6 });
+    // once the Makers' gate is open, this stone is the way back to the vault
+    BLISS.interact.push({ pos: p3.clone().add(new V3(0.01, 0, 0)), r: 2.4, icon: 'vault', ok: () => r3.lit && save.ancient.relics.length === 3, act: () => makersGate('vault') });
   });
 }
 // once the first stone speaks, the compass follows the trail
@@ -271,7 +273,7 @@ function buildVault() {
     for (const m of [VAULT.sparks.points, VAULT.smoke.points]) { m.removeFromParent(); S.add(m); }
     buildVaultOrrery(); buildVaultStarMap(); buildVaultMurals(); buildVaultRelics(); buildVaultDust();
     VAULT.interact.push({ pos: VAULT.exitPos, r: 3, icon: 'vault', ok: () => true, act: leaveVault });
-    VAULT.interact.push({ pos: new V3(-14, 0, 6), r: 4, icon: 'eye', ok: () => true, act: () => { VAULT.guardianLook = 4; AUDIO.relic(0); UI.emote(new V3(-17, 9, 6), 'heartE'); } });
+    buildKeeper(); buildMakersGate();
     VAULT.spawn.set(0, vaultFloorAt(0, 46), 46);
   });
 }
@@ -326,7 +328,14 @@ function buildVaultRelics() {
     const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 0.9, 30, 10, 1, true), beaconMat); beam.geometry.translate(0, 15, 0); beam.position.copy(P.pos); VAULT.scene.add(beam);
     const R = { ...P, m, beam };
     VAULT.relics.push(R);
-    VAULT.interact.push({ pos: P.pos.clone().setY(P.pos.y - 2), r: 3, icon: P.k, ok: () => !hasRelic(P.k), act: () => takeRelic(R) });
+    // until the Keeper's test is passed, each relic is held in a turning brass seal
+    const seal = new THREE.Group(); seal.position.copy(P.pos).add(new V3(0, 1.2, 0));
+    for (let k = 0; k < 3; k++) { const ring = new THREE.Mesh(new THREE.TorusGeometry(0.95 + k * 0.08, 0.035, 6, 40), new THREE.MeshBasicMaterial({ color: new THREE.Color(2.2, 1.1, 0.35) })); ring.rotation.set(k * 1.05, k * 0.7, 0); seal.add(ring); }
+    VAULT.scene.add(seal); R.seal = seal;
+    VAULT.interact.push({ pos: P.pos.clone().setY(P.pos.y - 2), r: 3, icon: () => relicsSealed() ? 'lock' : P.k, ok: () => !hasRelic(P.k), act: () => {
+      if (relicsSealed()) { AUDIO.fizzle(); cam.shake = 0.15; UI.emote(new V3(-17, vaultFloorAt(-17, 6) + 10, 6), 'eye'); return; }
+      takeRelic(R);
+    } });
     if (hasRelic(P.k)) { m.visible = false; beam.visible = false; }
   }
 }
@@ -338,10 +347,10 @@ function buildVaultDust() {
 }
 function takeRelic(R) {
   if (hasRelic(R.k)) return;
-  save.ancient.relics.push(R.k); R.m.visible = false; R.beam.visible = false;
+  save.ancient.relics.push(R.k); R.m.visible = false; R.beam.visible = false; if (R.seal) R.seal.visible = false;
   sparks.burst(R.pos.clone().add(new V3(0, 1.2, 0)), 120, new THREE.Color(RELICS[R.k].color).multiplyScalar(3), 8, 0.6, 2, -1, 2);
   AUDIO.relic(2); cam.shake = 0.4; UI.seal(R.k); save.renown += 2; setTimeout(() => UI.toast('renown', '+2'), 500);
-  if (save.ancient.relics.length === 3) setTimeout(() => { save.gold += 500; UI.toast('coin', '+500'); AUDIO.rankUp(); }, 1800);
+  if (save.ancient.relics.length === 3) setTimeout(() => { save.gold += 500; UI.toast('coin', '+500'); AUDIO.rankUp(); setTimeout(() => { AUDIO.doorOpen(); cam.shake = 0.5; UI.emote(VAULT.gatePos.clone().add(new V3(0, 7, 0)), 'portal'); }, 1600); }, 1800);
   writeSave();
 }
 function vaultAtmos() {
@@ -381,13 +390,16 @@ function updateVault(dt, t) {
   VAULT.starMap.rotation.y += dt * 0.12;
   for (const R of VAULT.relics) { R.m.position.y = R.pos.y + 1.2 + Math.sin(t * 1.5 + R.pos.x) * 0.18; R.m.rotation.y += dt * 0.8; }
   VAULT.dust.position.y = Math.sin(t * 0.1) * 0.5;
-  VAULT.guardianLook = Math.max(0, (VAULT.guardianLook || 0) - dt);
+  updateKeeper(dt, t); updateMakersGate(dt, t);
+  for (const R of VAULT.relics) if (R.seal) { R.seal.visible = relicsSealed() && !hasRelic(R.k); if (R.seal.visible) { R.seal.rotation.y += dt * 0.9; R.seal.rotation.x = Math.sin(t * 0.7) * 0.3; } }
   if (Math.random() < dt * 12 && VAULT.conduits) { const [a, b] = pick(VAULT.conduits); const k = (t * 0.4 + Math.random()) % 1; sparks.spawn(lerp(a.x, b.x, k), lerp(a.y, b.y, k) + 0.3, lerp(a.z, b.z, k), 0, 0.3, 0, new THREE.Color(0.8, 2.2, 3), 0.2, 0.8); }
   if (Math.random() < dt * 6) sparks.spawn(rr(-1, 1), vaultFloorAt(0, -8) + 9 + rr(-1, 1), -8 + rr(-1, 1), rr(-1, 1), rr(-1, 1), rr(-1, 1), new THREE.Color(3, 2.2, 0.8), 0.2, 1.2);
 }
 function vaultCompassMarks() {
   const m = [{ p: VAULT.exitPos, icon: 'vault', c: '#e8e8f0', dim: true }];
-  for (const R of VAULT.relics) if (!hasRelic(R.k)) m.push({ p: R.pos, icon: R.k, c: '#' + new THREE.Color(RELICS[R.k].color).getHexString() });
+  if (relicsSealed()) m.push({ p: KEEPER.pos, icon: 'eye', c: '#5ae8ff' });
+  else for (const R of VAULT.relics) if (!hasRelic(R.k)) m.push({ p: R.pos, icon: R.k, c: '#' + new THREE.Color(RELICS[R.k].color).getHexString() });
+  if (save.ancient.relics.length === 3) m.push({ p: VAULT.gatePos, icon: 'portal', c: '#c8a8ff' });
   return m;
 }
 
@@ -433,4 +445,149 @@ function restoreAncient() {
   ANC.dials.forEach((D, i) => { D.val = A.dials[i] || 0; D.mesh.rotation.z = D.val * Math.PI / 3; });
   if (A.open) openDoor(true);
   for (const R of VAULT.relics) if (hasRelic(R.k)) { R.m.visible = false; R.beam.visible = false; }
+}
+
+/* ---------- the Keeper's test ----------
+   The kneeling automaton is the vault's Keeper. Touch it and it wakes: it shows a run of the Makers'
+   glyphs on the six plates before it, and you answer by stepping on them in the same order. Three
+   rounds, three then four then five glyphs. A wrong step and it strikes you, then shows the run again.
+   Pass, and it bows, and the seals on the relics fall away. */
+const KEEPER = { state: 'sleep', round: 0, seq: [], i: 0, t: 0, k: 0, lit: [], on: -1, head: null, eye: null, plates: [], pos: null, wake: 0, bow: 0 };
+const relicsSealed = () => !save.ancient.trial && save.ancient.relics.length === 0;
+function buildKeeper() {
+  const fy = vaultFloorAt(-17, 6);
+  KEEPER.pos = new V3(-17, fy, 6);
+  // its head, separate from the body so it can lift, look and bow
+  const head = new THREE.Group(); head.position.set(-16.7, fy + 7.3, 6); head.rotation.y = Math.PI / 2;
+  const bronze = M(0x6a4a22), brass = M(0xc8963a);
+  const skull = new THREE.Mesh(new THREE.BoxGeometry(2.3, 1.7, 2.1), brass); head.add(skull);
+  const brow = new THREE.Mesh(new THREE.BoxGeometry(2.5, 0.35, 0.5), bronze); brow.position.set(0, 0.55, 1.0); head.add(brow);
+  for (const sx of [-1, 1]) { const ear = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 0.3, 10).rotateZ(Math.PI / 2), bronze); ear.position.set(sx * 1.25, 0, 0); head.add(ear); }
+  const eyeMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.15, 0.4, 0.5) });
+  const eye = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.22, 0.12), eyeMat); eye.position.set(0, 0.1, 1.07); head.add(eye);
+  head.traverse(o => { if (o.isMesh) o.castShadow = true; });
+  VAULT.scene.add(head); KEEPER.head = head; KEEPER.eye = eyeMat;
+  // six glyph plates in an arc before it
+  for (let i = 0; i < 6; i++) {
+    const a = (i - 2.5) * 0.19, x = -17 + Math.cos(a) * 11, z = 6 + Math.sin(a) * 11, y = vaultFloorAt(x, z);   // out on the hall floor, clear of the pillars
+    const g = new THREE.Group(); g.position.set(x, y, z);
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 1.05, 0.18, 20), M(0x3a3430)); base.position.y = 0.09; g.add(base);
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(0.92, 0.06, 6, 28).rotateX(Math.PI / 2), brass); rim.position.y = 0.19; g.add(rim);
+    const mat = new THREE.MeshBasicMaterial({ map: glyphTexture(i, 0), transparent: true, depthWrite: false, color: new THREE.Color(0.35, 0.3, 0.25) });
+    const face = new THREE.Mesh(new THREE.CircleGeometry(0.82, 28).rotateX(-Math.PI / 2), mat); face.position.y = 0.2; face.rotation.y = -a - Math.PI / 2; g.add(face);
+    VAULT.scene.add(g);
+    KEEPER.plates.push({ i, pos: new V3(x, y, z), mat, glow: 0 });
+  }
+  VAULT.interact.push({ pos: new V3(-14, fy, 6), r: 4, icon: () => save.ancient.trial ? 'heartE' : 'eye', ok: () => KEEPER.state === 'sleep' || KEEPER.state === 'done', act: () => {
+    if (save.ancient.trial) { KEEPER.bowT = 1.6; AUDIO.relic(0); UI.emote(KEEPER.head.position.clone().add(new V3(0, 2, 0)), 'heartE'); return; }
+    keeperWake();
+  } });
+  if (save.ancient.trial) { KEEPER.state = 'done'; KEEPER.wake = 1; KEEPER.bow = 1; }
+}
+function keeperSeq(n) { const s = []; while (s.length < n) { const g = Math.floor(Math.random() * 6); if (g !== s[s.length - 1]) s.push(g); } return s; }
+function keeperWake() {
+  KEEPER.state = 'wake'; KEEPER.t = 2.2; KEEPER.round = 0; KEEPER.seq = keeperSeq(3);
+  AUDIO.grind(); setTimeout(() => AUDIO.relic(0), 600); cam.shake = 0.3;
+  sparks.burst(KEEPER.head.position.clone(), 50, new THREE.Color(0.6, 2.2, 3), 4, 0.4, 1, -1);
+}
+function keeperShow() { KEEPER.state = 'show'; KEEPER.k = -1; KEEPER.t = 0.6; }
+function lightPlate(i, v = 1) { const p = KEEPER.plates[i]; p.glow = v; AUDIO.glyph(i); }
+function keeperStrike() {
+  const P = player, from = KEEPER.head.position.clone().add(new V3(1.2, 0, 0)), to = P.pos.clone().add(new V3(0, 1.2, 0));
+  for (let k = 0; k <= 24; k++) { const q = from.clone().lerp(to, k / 24); sparks.spawn(q.x + rr(-0.3, 0.3), q.y + rr(-0.3, 0.3), q.z + rr(-0.3, 0.3), 0, 0, 0, new THREE.Color(0.8, 2.6, 3.4), 0.35, 0.35); }
+  hurtPlayer(10, KEEPER.pos.clone()); AUDIO.zap(); cam.shake = 0.5;
+  KEEPER.eye.color.setRGB(3, 0.6, 0.4);
+  KEEPER.state = 'wait'; KEEPER.t = 1.8; KEEPER.next = 'show';
+}
+function keeperPass() {
+  save.ancient.trial = true; KEEPER.state = 'done'; writeSave();
+  AUDIO.doorOpen(); cam.shake = 0.4; save.renown += 3;
+  setTimeout(() => { UI.seal('eye'); UI.toast('renown', '+3'); }, 1400);
+  for (const R of VAULT.relics) if (R.seal && R.seal.visible) sparks.burst(R.pos.clone().add(new V3(0, 1.2, 0)), 60, new THREE.Color(2.4, 1.4, 0.5), 5, 0.4, 1.2, -1);
+  KEEPER.plates.forEach((p, i) => setTimeout(() => lightPlate(i), i * 110));
+}
+function updateKeeper(dt, t) {
+  const K = KEEPER, P = player; if (!K.head) return;
+  // the plates fade after lighting
+  for (const p of K.plates) { p.glow = Math.max(0, p.glow - dt * 1.6); const v = 0.35 + p.glow * 2.6; p.mat.color.setRGB(v, v * 0.85, v * 0.6); }
+  // waking, looking, bowing
+  const awake = K.state !== 'sleep';
+  K.wake += ((awake ? 1 : 0) - K.wake) * Math.min(1, dt * 2);
+  K.bowT = Math.max(0, (K.bowT || 0) - dt);
+  const bow = K.state === 'done' ? (K.bowT > 0 ? 0.6 : 0.25) : 0;
+  K.head.rotation.x = lerp(0.55, -0.05, K.wake) + bow;
+  K.head.position.y = vaultFloorAt(-17, 6) + lerp(6.9, 7.4, K.wake) + Math.sin(t * 1.3) * 0.04 * K.wake;
+  const look = awake && K.state !== 'done' ? clamp(Math.atan2(P.pos.z - K.head.position.z, P.pos.x - K.head.position.x) * -1, -0.6, 0.6) : 0;
+  K.head.rotation.y += (Math.PI / 2 + look - K.head.rotation.y) * Math.min(1, dt * 3);
+  if (K.state !== 'wait' || K.next !== 'show') { const e = lerp(0.15, 2.4, K.wake) * (K.state === 'show' ? 1.25 : 1); K.eye.color.lerp(new THREE.Color(e * 0.3, e, e * 1.25), Math.min(1, dt * 4)); }
+  if (K.state === 'sleep' || K.state === 'done') return;
+  // walking away puts it back to sleep
+  if (Math.hypot(P.pos.x - K.pos.x, P.pos.z - K.pos.z) > 30 || DIM !== 'vault') { K.state = 'sleep'; return; }
+  K.t -= dt;
+  if (K.state === 'wake' && K.t <= 0) keeperShow();
+  else if (K.state === 'show' && K.t <= 0) {
+    K.k++;
+    if (K.k < K.seq.length) { lightPlate(K.seq[K.k]); K.t = Math.max(0.5, 0.85 - K.round * 0.1); }
+    else { K.state = 'input'; K.i = 0; K.on = plateUnder(); }
+  } else if (K.state === 'wait' && K.t <= 0) { if (K.next === 'show') keeperShow(); }
+  else if (K.state === 'input') {
+    const on = plateUnder();
+    if (on !== K.on) {
+      K.on = on;
+      if (on >= 0) {
+        lightPlate(on, 0.8);
+        if (on === K.seq[K.i]) {
+          K.i++;
+          if (K.i === K.seq.length) {
+            K.round++;
+            if (K.round === 3) keeperPass();
+            else { K.seq = keeperSeq(3 + K.round); K.state = 'wait'; K.t = 1.3; K.next = 'show'; AUDIO.relic(1); }
+          }
+        } else keeperStrike();
+      }
+    }
+  }
+}
+function plateUnder() { const P = player; for (const p of KEEPER.plates) if (Math.hypot(P.pos.x - p.pos.x, P.pos.z - p.pos.z) < 0.95 && P.pos.y < p.pos.y + 1) return p.i; return -1; }
+
+/* ---------- the Makers' gate ----------
+   The cracked ring at the back of the vault is the Makers' first portal. It sleeps until all three
+   relics are carried together; then it opens on the Pale Grove in the Blissless, where the third
+   rune stone answers back. This crossing does not strain the rift. */
+function buildMakersGate() {
+  const fy = vaultFloorAt(0, -44);
+  VAULT.gatePos = new V3(0, fy, -44);
+  const disc = new THREE.Mesh(new THREE.CircleGeometry(2.95, 40), portalMat(false));
+  disc.position.set(0, fy + 4.2, -44); disc.visible = false; VAULT.scene.add(disc); VAULT.gateDisc = disc;
+  VAULT.interact.push({ pos: new V3(0, fy, -40), r: 3.4, icon: 'portal', ok: () => save.ancient.relics.length === 3, act: () => makersGate('bliss') });
+}
+function updateMakersGate(dt, t) {
+  const on = save.ancient.relics.length === 3;
+  VAULT.gateDisc.visible = on;
+  if (on) {
+    VAULT.gateDisc.rotation.z += dt * 0.4;
+    if (Math.random() < dt * 20) { const a = rr(0, TAU), r = rr(2.6, 3.4); sparks.spawn(Math.cos(a) * r, VAULT.gatePos.y + 4.2 + Math.sin(a) * r, -44 + 0.3, 0, 0, rr(0.3, 1.2), new THREE.Color(2.2, 1.6, 3), 0.25, 1.2); }
+  }
+}
+function makersGate(to) {
+  if (BLISS.transit || player.dead) return;
+  BLISS.transit = true;
+  if (player.mount) dismount(true);
+  UI.closeModals(true); AUDIO.portal(); cam.shake = 0.3; cam.fovKick = 12;
+  UI.flash(1, 0.5, '#e8dcff');
+  setTimeout(() => {
+    setDimension(to);
+    let at, yaw;
+    if (to === 'bliss') { const r3 = ANC.runes[2].pos; at = new V3(r3.x + 3, 0, r3.z + 3); yaw = Math.atan2(r3.x - at.x, r3.z - at.z) + Math.PI; }
+    else { at = new V3(0, 0, -38); yaw = 0; }
+    player.pos.set(at.x, groundAt(at.x, at.z, getHeight(at.x, at.z) + 3), at.z); player.vel.set(0, 0, 0);
+    player.gliding = false; player.swimming = false; player.state = 'normal'; resetPose();
+    player.yaw = yaw; cam.yaw = yaw + Math.PI; player.R.root.position.copy(player.pos);
+    cam.target.set(player.pos.x, player.pos.y + 1.6, player.pos.z);
+    UI.flash(0, 1.6);
+    lastRegion = to === 'bliss' ? 'bliss' : 'vault'; pendingRegion = '';
+    setTimeout(() => UI.region(REGIONS[lastRegion]), 600);
+    if (!save.ancient.gate) { save.ancient.gate = true; save.renown += 2; setTimeout(() => { UI.seal('portal'); UI.toast('renown', '+2'); }, 1500); writeSave(); }
+    BLISS.transit = false; BLISS.cool = 2.5;
+  }, 560);
 }

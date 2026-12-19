@@ -85,6 +85,9 @@ function buildDevPanel() {
       ['Vault door', () => { const p = ANC.doorF.world(0, 0, 5); devTp('over', p.x, p.z); }],
       ['Wake all runes', () => ANC.runes.forEach(r => wakeRune(r, true))], ['Solve the dials', () => { ANC.dials.forEach((d, i) => { d.val = GLYPH_SOL[i]; save.ancient.dials[i] = d.val; }); openDoor(); }],
       ['Enter the vault', () => { if (!save.ancient.open) openDoor(true); if (DIM !== 'over') devTp('over', ANC.doorPos.x, ANC.doorPos.z + 4); enterVault(); }],
+      ['Go to the Keeper', () => { if (DIM !== 'vault') { if (!save.ancient.open) openDoor(true); enterVault(); } setTimeout(() => { player.pos.set(-8, vaultFloorAt(-8, 6) + 0.5, 6); }, 800); }],
+      ['Pass the Keeper test', () => { if (!save.ancient.trial) keeperPass(); }], ['Reset the Keeper test', () => { save.ancient.trial = false; KEEPER.state = 'sleep'; writeSave(); }, 'b'],
+      ['Use the Makers gate', () => { if (save.ancient.relics.length < 3) { save.ancient.relics = ['aegis', 'skyfin', 'anchor']; restoreAncient(); } if (DIM === 'vault') makersGate('bliss'); else if (DIM === 'bliss') makersGate('vault'); }],
       ['Grant all relics', () => { save.ancient.relics = ['aegis', 'skyfin', 'anchor']; restoreAncient(); writeSave(); }],
       ['Reset Makers secret (reload)', () => { save.ancient = { runes: [], dials: [0, 0, 0], open: false, entered: false, relics: [] }; writeSave(); location.reload(); }, 'b'],
     ])}
