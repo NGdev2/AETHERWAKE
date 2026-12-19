@@ -133,7 +133,8 @@ function updatePlayer(dt, t) {
   if (P.state === 'normal') {
     const speedT = P.swimming ? (sprint ? 6.2 : 3.6) : sprint ? 10 : P.gliding ? 13 : 5.6;
     const tv = moving ? mv.clone().multiplyScalar(speedT) : new V3();
-    const accel = P.onGround || P.swimming ? 12 : P.gliding ? 2.2 : 3;
+    // a strong wind (the Limbo tornado) takes your footing away; a glider keeps its own control
+    const accel = (P.onGround || P.swimming ? 12 : P.gliding ? 2.2 : 3) * (P.gliding ? 1 : 1 - (P.slip || 0)); P.slip = 0;
     P.vel.x += (tv.x - P.vel.x) * Math.min(1, dt * accel); P.vel.z += (tv.z - P.vel.z) * Math.min(1, dt * accel);
     if (P.gliding && !moving) { P.vel.x += Math.sin(P.yaw) * 6 * dt; P.vel.z += Math.cos(P.yaw) * 6 * dt; }
     if (moving) P.yaw += angDiff(P.yaw, Math.atan2(mv.x, mv.z)) * Math.min(1, dt * (P.gliding ? 3 : P.swimming ? 5 : 12));
