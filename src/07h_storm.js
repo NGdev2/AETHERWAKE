@@ -79,7 +79,7 @@ function updateStorm(dt, t) {
   const L = save.limbo, S = stormState(), P = player, W = LIMBO.way, T = STORM.T;
   if (W.open) { T.g.visible = false; return; }  // the way home is open: the storm cannot reach you now
   S.t -= dt;
-  if (S.phase === 'wait' && S.t <= 0) { S.phase = 'storm'; S.t = STORM_LEN; startTornado(); }
+  if (S.phase === 'wait' && S.t <= 0) { S.phase = 'storm'; S.t = STORM_LEN; L.storms = (L.storms || 0) + 1; startTornado(); }
   else if (S.phase === 'storm' && S.t <= 0) {
     // it wears itself out
     if (L.lilyDead && !L.remnants) { S.phase = 'calm'; S.t = CALM_LEN; } else { S.phase = 'wait'; S.t = STORM_IN; }
@@ -89,8 +89,13 @@ function updateStorm(dt, t) {
     AUDIO.relic(1); UI.toast('hourglass', '✓'); UI.emote(P.pos.clone().add(new V3(0, 2.6, 0)), 'eye');
     writeSave();
   }
-  // the tornado itself
+  // the tornado itself: it grows and strengthens the longer it rages, and each storm is fiercer than the last
   const on = S.phase === 'storm';
+  const age = on ? clamp(1 - S.t / STORM_LEN) : 1;
+  const fury = Math.min(0.6, (L.storms || 0) * 0.15);
+  const k = (0.45 + age * 1.15) * (1 + fury);         // strength, 0.45 at birth, about 1.6 at its height
+  const sc = 0.55 + age * 0.95 + fury * 0.5;          // size
+  STORM.k = k; STORM.sc = sc;
   STORM.fade += ((on ? Math.min(1, S.t / 6) : 0) - STORM.fade) * Math.min(1, dt * 1.5);
   T.g.visible = STORM.fade > 0.01;
   if (!T.g.visible) return;
@@ -100,33 +105,77 @@ function updateStorm(dt, t) {
     if (STORM.seekT <= 0) { STORM.seekT = rr(5, 9); STORM.target = !L.lilyDead && !W.taken && Math.random() < 0.35 ? W.seedPos : null; }
     const tg = STORM.target || P.pos;
     const dx = tg.x - STORM.pos.x, dz = tg.z - STORM.pos.z, dd = Math.hypot(dx, dz) || 1;
-    const sp = 4.6 + Math.sin(t * 0.3) * 0.8;
-    STORM.vel.x += ((dx / dd) * sp + Math.sin(t * 0.7) * 2 - STORM.vel.x) * Math.min(1, dt * 0.6);
-    STORM.vel.z += ((dz / dd) * sp + Math.cos(t * 0.5) * 2 - STORM.vel.z) * Math.min(1, dt * 0.6);
+    const sp = (3.6 + k * 1.6) + Math.sin(t * 0.3) * 0.8;
+    STORM.vel.x += ((dx / dd) * sp + Math.sin(t * 0.7) * 2 * k - STORM.vel.x) * Math.min(1, dt * 0.6);
+    STORM.vel.z += ((dz / dd) * sp + Math.cos(t * 0.5) * 2 * k - STORM.vel.z) * Math.min(1, dt * 0.6);
     STORM.pos.x += STORM.vel.x * dt; STORM.pos.z += STORM.vel.z * dt;
     const r0 = Math.hypot(STORM.pos.x, STORM.pos.z); if (r0 > 122) STORM.pos.multiplyScalar(122 / r0);
   }
   STORM.pos.y = getHeight(STORM.pos.x, STORM.pos.z) - 1;
-  T.g.position.copy(STORM.pos); T.outer.rotation.y += dt * 1.6; T.inner.rotation.y -= dt * 2.4;
-  for (const d of T.debris) { d.a += dt * d.sp; const rad = 3 + d.h * 0.32; d.m.position.set(Math.cos(d.a) * rad, d.h + Math.sin(d.a * 2) * 2, Math.sin(d.a) * rad); d.m.rotation.x += dt * 2; d.m.rotation.y += dt * 1.5; }
-  if (Math.random() < dt * 40 * STORM.fade) smoke.spawn(STORM.pos.x + rr(-6, 6), STORM.pos.y + rr(0, 3), STORM.pos.z + rr(-6, 6), rr(-4, 4), rr(2, 6), rr(-4, 4), new THREE.Color(0.32, 0.05, 0.03), rr(2, 4), rr(2, 4));
+  // the funnel lurches and sways harder as it grows
+  const sway = 0.04 + k * 0.05;
+  T.g.position.set(STORM.pos.x + Math.sin(t * 7.3) * k * 0.6, STORM.pos.y, STORM.pos.z + Math.cos(t * 6.1) * k * 0.6);
+  T.g.rotation.x = Math.sin(t * 1.3) * sway + Math.sin(t * 5.7) * sway * 0.3; T.g.rotation.z = Math.cos(t * 1.1) * sway + Math.sin(t * 4.9) * sway * 0.3;
+  T.g.scale.set(sc, sc * (0.9 + age * 0.25), sc);
+  T.outer.rotation.y += dt * (1.2 + k); T.inner.rotation.y -= dt * (1.8 + k * 1.4);
+  for (const d of T.debris) { d.a += dt * d.sp * (0.7 + k * 0.5); const rad = 3 + d.h * 0.32; d.m.position.set(Math.cos(d.a) * rad, d.h + Math.sin(d.a * 2) * 2, Math.sin(d.a) * rad); d.m.rotation.x += dt * 2; d.m.rotation.y += dt * 1.5; }
+  if (Math.random() < dt * 40 * STORM.fade * sc) smoke.spawn(STORM.pos.x + rr(-6, 6) * sc, STORM.pos.y + rr(0, 3), STORM.pos.z + rr(-6, 6) * sc, rr(-4, 4), rr(2, 6), rr(-4, 4), new THREE.Color(0.32, 0.05, 0.03), rr(2, 4) * sc, rr(2, 4));
   if (!on) return;
-  // what it does to you
-  const px = P.pos.x - STORM.pos.x, pz = P.pos.z - STORM.pos.z, d = Math.hypot(px, pz);
-  const near = clamp(1 - d / 34);
-  cam.shake = Math.max(cam.shake || 0, near * 0.5);
-  STORM.gustT -= dt; if (STORM.gustT <= 0 && d < 120) { STORM.gustT = 0.45; AUDIO.gust(clamp(1 - d / 110)); }
-  if (d < 34 && !P.dead) {
-    const pull = near * near * 7.5;
-    P.pos.x -= (px / (d || 1)) * pull * dt + (-pz / (d || 1)) * pull * 0.6 * dt;  // drawn in, and round
-    P.pos.z -= (pz / (d || 1)) * pull * dt + (px / (d || 1)) * pull * 0.6 * dt;
-    if (d < 6.5) {
-      P.vel.y = Math.max(P.vel.y, 10); P.onGround = false; P.gliding = false;
-      STORM.hurtT -= dt; if (STORM.hurtT <= 0) { STORM.hurtT = 0.6; hurtPlayer(hasRelic('aegis') ? 4 : 9, STORM.pos.clone()); }
-      if (W.carry) killLily(true);
-    }
+  stormForces(dt, t, k, sc);
+  if (!L.lilyDead && !W.taken && Math.hypot(STORM.pos.x - W.seedPos.x, STORM.pos.z - W.seedPos.z) < 14 * sc) killLily(false);
+}
+// The wind acts on your velocity, never on your position, so your own movement always fights it.
+// On foot you can barely hold your ground at the edge. Inside you are lifted and whirled round,
+// but never much above a third of the funnel. Gliding (hold Space in the air) is how you get
+// out: the wind bites less on a glider, and steering against it slowly wins.
+function stormForces(dt, t, k, sc) {
+  const P = player, W = LIMBO.way; if (P.dead) return;
+  const px = P.pos.x - STORM.pos.x, pz = P.pos.z - STORM.pos.z, d = Math.hypot(px, pz) || 1e-3;
+  const reach = 30 * sc + 6, core = 5 + 3 * sc;
+  const near = clamp(1 - d / reach);
+  cam.shake = Math.max(cam.shake || 0, near * (0.3 + k * 0.35));
+  STORM.gustT -= dt; if (STORM.gustT <= 0 && d < 130) { STORM.gustT = 0.45; AUDIO.gust(clamp(1 - d / 120) * Math.min(1.3, 0.6 + k * 0.4)); }
+  if (d >= reach) return;
+  P.slip = clamp(near * 1.15) * 0.85;
+  const nx = px / d, nz = pz / d, tx = -nz, tz = nx;     // outward, and round the funnel (counter-clockwise)
+  // gusts: a force that wanders in direction and comes in surges
+  STORM.gA = (STORM.gA ?? rr(0, TAU)) + (Math.sin(t * 0.9) * 1.6 + rr(-2, 2)) * dt;
+  const surge = Math.max(0, Math.sin(t * 1.7 + Math.sin(t * 0.43) * 3)) ** 2;
+  const grip = P.gliding ? 0.55 : P.onGround ? 0.75 : 0.9;   // how hard the wind bites
+  const pull = k * 40 * near ** 1.2, swirl = k * 30 * near, gust = k * 20 * near * (0.3 + surge);
+  const ax = (-nx * pull + tx * swirl + Math.cos(STORM.gA) * gust) * grip;
+  const az = (-nz * pull + tz * swirl + Math.sin(STORM.gA) * gust) * grip;
+  if (P.onGround) { P.vel.x += ax * dt; P.vel.z += az * dt; }
+  else {
+    // off the ground you ride the wind: round and round, slowly drawn to the middle
+    const vt = k * 11 * near + 2, vin = k * 5 * near, gx = Math.cos(STORM.gA) * gust * 0.3, gz = Math.sin(STORM.gA) * gust * 0.3;
+    const wx = tx * vt - nx * vin + gx, wz = tz * vt - nz * vin + gz, rate = P.gliding ? 3.2 : 4;
+    P.vel.x += (wx - P.vel.x) * Math.min(1, dt * rate); P.vel.z += (wz - P.vel.z) * Math.min(1, dt * rate);
   }
-  if (!L.lilyDead && !W.taken && Math.hypot(STORM.pos.x - W.seedPos.x, STORM.pos.z - W.seedPos.z) < 14) killLily(false);
+  // the hover: while gliding, steer against the wind with what you have left
+  if (P.gliding) {
+    const kk = input.keys, f = camForward(), r = camRight(), mv = new V3();
+    if (kk.has('KeyW')) mv.add(f); if (kk.has('KeyS')) mv.sub(f); if (kk.has('KeyD')) mv.add(r); if (kk.has('KeyA')) mv.sub(r);
+    if (mv.lengthSq() > 0.01) { mv.setY(0).normalize(); P.vel.x += mv.x * 6 * dt; P.vel.z += mv.z * 6 * dt; P.st -= dt * 3 * near; }
+  }
+  // it turns you round with it
+  const spin = (swirl / Math.max(d, 3)) * 0.6 * grip;
+  P.yaw += spin * dt; cam.yaw += spin * dt * 0.35;
+  // the lift: strong in the core, gentle at the skirts, and it gives out a good way below the top
+  // the wind holds you up, so falls inside it never break bones; flung clear, you are on your own
+  if (!P.gliding && P.vel.y < -20) P.vel.y += (-20 - P.vel.y) * Math.min(1, dt * 6);
+  const g = getHeight(P.pos.x, P.pos.z), ceil = g + 6 + 9 * k * sc;
+  const lift = k * 30 * clamp(1 - (d - core) / (reach * 0.45)) * clamp((ceil - P.pos.y) / 6);
+  if (lift > 0.05) {
+    P.vel.y += (lift - (P.gliding ? 4 : 10) * clamp((P.pos.y - ceil + 6) / 6)) * dt * grip;
+    P.vel.y = Math.min(P.vel.y, 7 + k * 4);
+    if (P.pos.y > g + 0.6) P.onGround = false;
+  }
+  if (P.pos.y > ceil) P.vel.y = Math.min(P.vel.y, -1);
+  if (d < core) {
+    STORM.hurtT -= dt; if (STORM.hurtT <= 0) { STORM.hurtT = 0.7; hurtPlayer(Math.round((hasRelic('aegis') ? 2 : 5) * k), null, true); }
+    if (W.carry) killLily(true);
+  }
 }
 
 // ---------- what the Limbo hides, and the lily bed ----------
