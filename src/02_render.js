@@ -152,7 +152,7 @@ function buildTerrain() {
   const mk = (d) => { const t = new THREE.DataTexture(d, NV, NV, THREE.RGBAFormat, THREE.UnsignedByteType); t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true; return t; };
   grassTex = mk(GRASSDATA); biomeTex = mk(BIOMEDATA); biomeTex2 = mk(BIOMEDATA2);
 }
-const TERRAIN_GLSL = /* glsl */`
+const terrainGLSL = (HALF, CELL, SEG, WORLD) => /* glsl */`
 uniform sampler2D uHeightTex;
 float terrainH(vec2 xz){
   vec2 g = clamp((xz + ${HALF.toFixed(1)}) / ${CELL.toFixed(5)}, vec2(0.), vec2(${(SEG - 0.001).toFixed(3)}));
@@ -164,6 +164,7 @@ float terrainH(vec2 xz){
 vec2 worldUV(vec2 xz){ return (xz + ${HALF.toFixed(1)}) / ${WORLD.toFixed(1)}; }
 float terrainHSafe(vec2 xz){ return (abs(xz.x) < ${HALF.toFixed(1)} && abs(xz.y) < ${HALF.toFixed(1)}) ? terrainH(xz) : -40.0; }
 `;
+const TERRAIN_GLSL = terrainGLSL(HALF, CELL, SEG, WORLD);
 
 // ---------- water: Gerstner swell near the camera, calm far plane beyond ----------
 const WAVES = [ // dirX, dirZ, wavelength, amplitude, steepness
@@ -391,7 +392,7 @@ function fsPass(mat, target) { fsMesh.material = mat; renderer.setRenderTarget(t
 const _sunW = new V3(), _sunP = new V3();
 function renderFrame() {
   renderer.setRenderTarget(rtScene);
-  renderer.render(scene, camera);
+  renderer.render(DIM === 'bliss' ? BLISS.scene : scene, camera);
   prefilterMat.uniforms.tSrc.value = rtScene.texture;
   prefilterMat.uniforms.uTexel.value.set(1 / rtScene.width, 1 / rtScene.height);
   fsPass(prefilterMat, mips[0]);
@@ -412,6 +413,7 @@ function renderFrame() {
   compMat.uniforms.uUnder.value = under ? 1 : 0;
   compMat.uniforms.tScene.value = rtScene.texture; compMat.uniforms.tBloom.value = ups[0].texture; compMat.uniforms.tBright.value = mips[1].texture;
   compMat.uniforms.uExposure.value = DAY.exposure * 0.95;
+  compMat.uniforms.uSat.value = DIM === 'bliss' ? 0.78 : 1.2;
   compMat.uniforms.uAspect.value = viewW() / viewH();
   fsPass(compMat, null);
 }

@@ -226,7 +226,7 @@ function makeBush(lod, seed, pal) {
 /* ---------- collision: walls you bump into, tops you can stand on ----------
    circle {x,z,r} | box {x,z,hw,hd,rot} | ridge roof {..box, base, peak}
    optional: top (standable height), bottom, bounce (trampoline)          */
-const COLL_CELL = 20; const COLL = new Map(); const STEP_UP = 0.6;
+const COLL_CELL = 20; const COLL_OVER = new Map(), COLL_BLISS = new Map(); let COLL = COLL_OVER; const STEP_UP = 0.6;
 function addCollider(c) {
   const r = (c.r ?? Math.hypot(c.hw, c.hd)) + 1.5;
   for (let cx = Math.floor((c.x - r) / COLL_CELL); cx <= Math.floor((c.x + r) / COLL_CELL); cx++)
@@ -446,7 +446,8 @@ function bladeGeo() {
   return g;
 }
 const GRASS_PATCH = 110;
-function makeGrass(count, isFlower) {
+function makeGrass(count, isFlower, env) {
+  env = env || { heightTex, grassTex, biomeTex, biomeTex2, glsl: TERRAIN_GLSL, target: scene };
   const base = isFlower ? flowerGeo() : bladeGeo();
   const g = new THREE.InstancedBufferGeometry();
   g.index = base.index; g.attributes.position = base.attributes.position; g.attributes.normal = base.attributes.normal;
@@ -461,10 +462,10 @@ function makeGrass(count, isFlower) {
   g.setAttribute('aRand', new THREE.InstancedBufferAttribute(rnd, 4));
   g.instanceCount = count;
   const mat = atmos(new THREE.MeshStandardMaterial({ roughness: 0.85, metalness: 0, side: THREE.DoubleSide, vertexColors: !!isFlower }), {
-    uniforms: { uHeightTex: { value: heightTex }, uGrassTex: { value: grassTex }, uBiomeTex: { value: biomeTex }, uBiomeTex2: { value: biomeTex2 }, uPatch: { value: patch } },
+    uniforms: { uHeightTex: { value: env.heightTex }, uGrassTex: { value: env.grassTex }, uBiomeTex: { value: env.biomeTex }, uBiomeTex2: { value: env.biomeTex2 }, uPatch: { value: patch } },
     vHead: `attribute vec2 aOffset; attribute vec4 aRand; uniform sampler2D uGrassTex; uniform sampler2D uBiomeTex; uniform sampler2D uBiomeTex2; uniform float uPatch;
       varying vec3 vGCol; varying float vTip; varying float vFGlow;
-      ${TERRAIN_GLSL}`,
+      ${env.glsl}`,
     vNormal: `vec3 objectNormal = vec3(0.,1.,0.);`,
     vBegin: `
       vec2 rel = mod(aOffset - uPlayer.xz + uPatch*0.5, uPatch) - uPatch*0.5;
@@ -521,7 +522,7 @@ function makeGrass(count, isFlower) {
   });
   const mesh = new THREE.Mesh(g, mat);
   mesh.frustumCulled = false; mesh.receiveShadow = true;
-  scene.add(mesh);
+  env.target.add(mesh);
   return mesh;
 }
 function flowerGeo() {
@@ -545,6 +546,7 @@ function flowerGeo() {
 function applyGrassQuality() {
   if (grass) grass.geometry.instanceCount = Math.min(Q.grass, grass.geometry.attributes.aOffset.count);
   if (flowers) flowers.geometry.instanceCount = Math.min(Q.flowers, flowers.geometry.attributes.aOffset.count);
+  if (typeof BLISS !== 'undefined' && BLISS.grass) { BLISS.grass.geometry.instanceCount = Math.min(Q.grass, BLISS.grass.geometry.attributes.aOffset.count); BLISS.flowers.geometry.instanceCount = Math.min(Q.flowers, BLISS.flowers.geometry.attributes.aOffset.count); }
 }
 function buildGrass() { grass = makeGrass(150000, false); flowers = makeGrass(12000, true); applyGrassQuality(); }
 

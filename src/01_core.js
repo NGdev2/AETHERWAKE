@@ -47,6 +47,16 @@ const VILLAGE = new V2(0, 70);
 const TREE_POS = new V2(0, -95);
 const VOLCANO = new V2(880, -830);
 const SEA = 0;
+// dimensions: 'over' is the overworld, 'bliss' is the Blissless (its own heightfield, scene and physics)
+let DIM = 'over';
+const BHALF = 380, BSEG = 304, BCELL = BHALF * 2 / BSEG, BNV = BSEG + 1;
+const B_HEIGHTS = new Float32Array(BNV * BNV);
+let PORTAL_POS = null; // the Portal of Despair, placed after the heightfield exists
+function blissHeightAt(x, z) {
+  const gx = clamp((x + BHALF) / BCELL, 0, BSEG - 0.0001), gz = clamp((z + BHALF) / BCELL, 0, BSEG - 0.0001);
+  const ix = Math.floor(gx), iz = Math.floor(gz), fx = gx - ix, fz = gz - iz, i = iz * BNV + ix;
+  return lerp(lerp(B_HEIGHTS[i], B_HEIGHTS[i + 1], fx), lerp(B_HEIGHTS[i + BNV], B_HEIGHTS[i + BNV + 1], fx), fz);
+}
 
 // biome centers & spreads — north is -z
 const BIOMES = [
@@ -146,13 +156,14 @@ const BIOMEDATA2 = new Uint8Array(NV * NV * 4);  // desert, volcanic, bloom, coa
 let terrainColors, terrainGlow;
 
 function getHeight(x, z) {
+  if (DIM === 'bliss') return blissHeightAt(x, z);
   const gx = clamp((x + HALF) / CELL, 0, SEG - 0.0001), gz = clamp((z + HALF) / CELL, 0, SEG - 0.0001);
   const ix = Math.floor(gx), iz = Math.floor(gz), fx = gx - ix, fz = gz - iz;
   const i = iz * NV + ix;
   return lerp(lerp(HEIGHTS[i], HEIGHTS[i + 1], fx), lerp(HEIGHTS[i + NV], HEIGHTS[i + NV + 1], fx), fz);
 }
 function lavaAt(x, z) {
-  if (!terrainGlow) return 0;
+  if (!terrainGlow || DIM === 'bliss') return 0;
   const ix = Math.round(clamp((x + HALF) / CELL, 0, SEG)), iz = Math.round(clamp((z + HALF) / CELL, 0, SEG));
   return terrainGlow[iz * NV + ix];
 }
@@ -240,8 +251,11 @@ function generateColors(onProgress) {
 const REGIONS = {
   village: 'Hearthmere', tree: 'The Lumen Tree', meadow: 'The Verdant Reach', autumn: 'Emberwood', marsh: 'Gloamfen',
   frost: 'Frostspire Heights', coast: 'The Sunken Shore', desert: 'Sunscorch Dunes', volcanic: 'Cinderreach', bloom: 'Petalfall Vale', lagoon: 'The Azure Lagoon',
+  portal: 'The Portal of Despair', bliss: 'The Blissless', blissHeart: 'The Withered Heart', blissRibs: 'The Ribs of the Old Whale', blissGrove: 'The Pale Grove',
 };
 function regionAt(x, z) {
+  if (DIM === 'bliss') return blissRegionAt(x, z);
+  if (PORTAL_POS && Math.hypot(x - PORTAL_POS.x, z - PORTAL_POS.z) < 80) return 'portal';
   if (Math.hypot(x - VILLAGE.x, z - VILLAGE.y) < 120) return 'village';
   if (Math.hypot(x - TREE_POS.x, z - TREE_POS.y) < 95) return 'tree';
   const B = biome(x, z); let best = 'meadow', bv = 0;

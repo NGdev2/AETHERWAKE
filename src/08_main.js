@@ -18,17 +18,19 @@ async function boot() {
   await frame();
   generateHeights((p) => setLoad(p * 0.25)); setLoad(0.25); await frame();
   generateColors((p) => setLoad(0.25 + p * 0.15)); setLoad(0.4); await frame();
-  lap('heights+colors'); planLayout(); lap('layout');
+  lap('heights+colors'); planLayout(); planPortal(); lap('layout');
   buildTerrain(); buildWater(); setLoad(0.45); await frame();
   sparks = new Particles(7000, true); smoke = new Particles(1800, false);
   lap('terrain+water'); scatterNature((p) => setLoad(0.45 + p * 0.2)); setLoad(0.65); lap('scatter'); await frame();
   buildVillage(); buildLumenTree(); setLoad(0.7); await frame();
-  buildRaceCamps(); buildRuins(); buildWaystones(); buildIslands(); buildCampDecor(); setLoad(0.78); await frame();
+  buildRaceCamps(); buildRuins(); buildWaystones(); buildIslands(); buildCampDecor(); buildPortalOfDespair(); setLoad(0.76); await frame();
+  buildBliss((p) => setLoad(0.76 + p * 0.04)); setLoad(0.8); lap('blissless'); await frame();
   buildGrass(); buildMotes(); setLoad(0.82); await frame();
   lap('structures+grass'); UI.init();
   spawnPlayer(); applyUpgrades(); player.hp = player.maxHp; player.st = player.maxSt; player.ap = player.maxAp;
   populateFolk(); setupFolkInteractions(); populateWild(); spawnMounts(); setupMountInteractions();
   spawnCamps(); spawnNodes(); spawnChests(); setupWaystones(); setupGuildInteractions();
+  spawnHerbs(); setupHerbalists(); populateBliss();
   for (const t of MOUNT_KEYS) if (save.mounts[t]) { const m = MOUNTS.find(m => m.type === t); if (m) m.bonded = true; }
   ensureOffers();
   for (const c of save.contracts) if (c.type === 'gather') c.progress = Math.min(c.count, save.inv[c.item]);
@@ -39,7 +41,7 @@ async function boot() {
   UI.buildMapBase(); setLoad(0.94); await frame();
   camera.position.set(60, 80, 160); camera.lookAt(0, 40, -40);
   placeWater();
-  lap('env+map'); try { renderer.compile(scene, camera); } catch (e) { }
+  lap('env+map'); try { renderer.compile(scene, camera); renderer.compile(BLISS.scene, camera); } catch (e) { }
   renderFrame(); lap('compile+first frame');
   setLoad(1); await frame();
   $('loading').style.opacity = 0; setTimeout(() => $('loading').remove(), 1300);
@@ -83,7 +85,8 @@ addEventListener('keydown', (e) => {
     case 'KeyQ': if (!UI.modalOpen()) useDraught(); break;
     case 'Digit1': case 'Digit2': case 'Digit3': summonMount(+e.code.slice(5) - 1); break;
     case 'KeyI': case 'Tab': if (UI.el.inv.classList.contains('on')) { UI.closeModals(); requestLock(); } else if (!UI.modalOpen()) UI.openInventory(); break;
-    case 'KeyM': if (UI.el.mapM.classList.contains('on')) { UI.closeModals(); requestLock(); } else if (!UI.modalOpen()) UI.openMap(false); break;
+    case 'KeyM': if (UI.el.mapM.classList.contains('on')) { UI.closeModals(); requestLock(); } else if (DIM === 'bliss') { AUDIO.fizzle(); UI.toast('map', '✕'); } else if (!UI.modalOpen()) UI.openMap(false); break;
+    case 'KeyR': if (UI.el.craft.classList.contains('on')) { UI.closeModals(); requestLock(); } else if (!UI.modalOpen()) UI.openCraft(); break;
     case 'KeyH': UI.el.hints.classList.toggle('off'); UI.hintTimer = 0; break;
     case 'Escape': if (UI.modalOpen()) UI.closeModals(); else if (!input.locked) UI.open('pause'); break;
   }
@@ -133,7 +136,9 @@ function simStep(rdt) {
   const t = U.uTime.value;
   clock.elapsed += gdt;
   updateDay(gameState === 'title' ? rdt * 0.4 : gdt);
-  envT -= rdt; if (envT <= 0) { envT = 3; refreshEnv(); }
+  const inBliss = DIM === 'bliss';
+  if (inBliss) blissAtmos();
+  envT -= rdt; if (envT <= 0) { envT = 3; if (!inBliss) refreshEnv(); }
   if (gameState === 'title') {
     const a = t * 0.045 + 0.9;
     camera.position.set(Math.cos(a) * 150, 62 + Math.sin(t * 0.1) * 6, Math.sin(a) * 150 + 10);
@@ -144,9 +149,13 @@ function simStep(rdt) {
     updateCamera(rdt);
     U.uPlayer.value.copy(player.pos);
     if (!paused) {
-      updateEnemies(gdt, t); updateBolts(gdt); updateEssence(gdt); updateNodes(gdt); updateInteract(gdt);
-      updateFolk(gdt, t, player); updateWildMounts(gdt, t, player);
-      revealFog(player.pos.x, player.pos.z, player.mount && player.mount.type === 'ray' ? 140 : 75);
+      if (inBliss) { updateBliss(gdt, t); updateBolts(gdt); updateInteract(gdt); }
+      else {
+        updateEnemies(gdt, t); updateBolts(gdt); updateEssence(gdt); updateNodes(gdt); updateInteract(gdt);
+        updateFolk(gdt, t, player); updateWildMounts(gdt, t, player); updatePortal(gdt, t);
+        revealFog(player.pos.x, player.pos.z, player.mount && player.mount.type === 'ray' ? 140 : 75);
+      }
+      updateHerbs(gdt, t); updateBuffs(gdt);
     }
     regionT -= rdt;
     if (regionT <= 0) {
@@ -158,15 +167,17 @@ function simStep(rdt) {
     saveT += gdt; if (saveT > 15) { saveT = 0; writeSave(); }
     if (lure) { lure.visible = save.contracts.length === 0 && save.renown === 0; lure.rotation.y += rdt * 1.5; lure.position.y = guild.board.y + 5.2 + Math.sin(t * 2) * 0.25; }
     UI.update(rdt);
-    const inCombat = ENEMIES.some(e => !e.dead && (e.state === 'chase' || e.state === 'windup' || e.state === 'strike') && e.pos.distanceTo(player.pos) < 40);
+    const inCombat = !inBliss && ENEMIES.some(e => !e.dead && (e.state === 'chase' || e.state === 'windup' || e.state === 'strike') && e.pos.distanceTo(player.pos) < 40);
     AUDIO.tick(rdt, U.uNight.value, player.mount ? player.mount.speed : player.speed, player.pos.y - getHeight(player.pos.x, player.pos.z) + Math.max(0, player.pos.y - 60) * 0.5, inCombat);
   }
-  updateCritters(gameState === 'title' ? dt : gdt, t, gameState === 'title' ? { pos: camera.position, speed: 0 } : player);
-  for (const f of DYN) f(paused && gameState === 'play' ? 0 : dt, t);
+  if (!inBliss) {
+    updateCritters(gameState === 'title' ? dt : gdt, t, gameState === 'title' ? { pos: camera.position, speed: 0 } : player);
+    for (const f of DYN) f(paused && gameState === 'play' ? 0 : dt, t);
+    updateFires(dt, t, gameState === 'title' ? camera.position : player.pos);
+    chunkT -= rdt; if (chunkT <= 0) { chunkT = 0.25; updateChunks(camera.position); }
+  } else for (const f of BLISS.dyn) f(paused ? 0 : dt, t);
   for (let i = DYN_ONCE.length - 1; i >= 0; i--) if (!DYN_ONCE[i](dt)) DYN_ONCE.splice(i, 1);
-  updateFires(dt, t, gameState === 'title' ? camera.position : player.pos);
   sparks.update(dt); smoke.update(dt); updateRipples(dt);
-  chunkT -= rdt; if (chunkT <= 0) { chunkT = 0.25; updateChunks(camera.position); }
   const focus = gameState === 'title' ? new V3(0, 40, -40) : player.pos;
   const ld = sun.userData.dir || new V3(0, 1, 0);
   const lz = ld.clone().negate(), lx = new V3().crossVectors(new V3(0, 1, 0), lz).normalize(), ly = new V3().crossVectors(lz, lx);
@@ -174,10 +185,12 @@ function simStep(rdt) {
   const c = new V3().addScaledVector(lx, Math.round(focus.dot(lx) / texel) * texel).addScaledVector(ly, Math.round(focus.dot(ly) / texel) * texel).addScaledVector(lz, focus.dot(lz));
   sun.target.position.copy(c); sun.position.copy(c).addScaledVector(ld, 320);
   sky.position.copy(camera.position);
+  if (inBliss) placeBlissSun(focus);
   placeWater();
   motes.material.uniforms.uScale.value = viewH() * Q.scale;
+  if (BLISS.motes) BLISS.motes.material.uniforms.uScale.value = viewH() * Q.scale;
   sparks.mat.uniforms.uScale.value = smoke.mat.uniforms.uScale.value = viewH() * Q.scale * 0.5;
 }
 
-window.AW = { player, cam, DAY, input, UI, save, SITES, ENEMIES, MOUNTS, FOLK, guild, startGame, onAttack, onCast, onJump, onDodge, mountUp, dismount, summonMount, getHeight, groundAt, TIME, renderer, TRAMPOLINES };
+window.AW = { BLISS, crossPortal, setDimension, BUFF, HERBS, RECIPES, useItem, player, cam, DAY, input, UI, save, SITES, ENEMIES, MOUNTS, FOLK, guild, startGame, onAttack, onCast, onJump, onDodge, mountUp, dismount, summonMount, getHeight, groundAt, TIME, renderer, TRAMPOLINES };
 boot().catch(err => { console.error(err); const l = $('loading'); if (l) l.insertAdjacentHTML('beforeend', `<div style="color:#ff8a8a;font-family:var(--body);font-size:18px;max-width:80vw;text-align:center">${String(err && err.message || err)}</div>`); });

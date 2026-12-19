@@ -217,6 +217,26 @@ button.cell:hover,button.cell:focus-visible{background:#d8b46a1c;outline:1px sol
 #resume{background:none;border:1px solid var(--gilt);color:var(--gilt-hi);font-family:var(--display);letter-spacing:.35em;padding:12px 30px;cursor:pointer;font-size:14px}
 #resume:hover,#resume:focus-visible{background:#d8b46a22;outline:none}
 .small{font-size:14px;color:#efe3c499;margin-top:16px;letter-spacing:.06em}
+#buffs{position:absolute;left:26px;top:132px;display:flex;gap:10px}
+#buffs .bf{width:34px;height:34px;position:relative;border:1px solid #d8b46a66;background:#0a0e1ccc;padding:4px;box-sizing:border-box}
+#buffs .bf span{position:absolute;right:-6px;bottom:-8px;font-family:var(--display);font-size:11px;color:var(--gilt-hi);text-shadow:0 1px 3px #000}
+#craftBody{display:flex;flex-direction:column;gap:22px;min-width:min(680px,84vw);align-items:center}
+.mergeRow{display:flex;align-items:center;gap:18px;justify-content:center}
+.mslot{width:84px;height:94px;border:1px dashed #d8b46aaa;background:#0a0e1c;display:flex;align-items:center;justify-content:center;cursor:pointer;color:var(--parch);padding:0}
+.mslot .ic{width:52px;height:52px}
+.mslot.res{border-style:solid;border-color:var(--gilt-hi);box-shadow:inset 0 0 18px #d8b46a33}
+.mslot.res.bad{opacity:.35}
+.mslot.res .q{font-family:var(--display);font-size:40px;color:var(--gilt-hi)}
+.mop{font-family:var(--display);font-size:30px;color:var(--gilt)}
+#mergeBtn{width:66px;height:66px;transform:rotate(45deg);border:1px solid var(--gilt-hi);background:#d8b46a1a;cursor:pointer;color:var(--gilt-hi);display:flex;align-items:center;justify-content:center}
+#mergeBtn .ic{width:38px;height:38px;transform:rotate(-45deg)}
+#mergeBtn:hover,#mergeBtn:focus-visible{background:#d8b46a3a;outline:none}
+#mergeBtn.go{animation:mergego .5s}
+@keyframes mergego{50%{transform:rotate(225deg) scale(1.15);box-shadow:0 0 30px #f6dfa4}}
+.codex{display:flex;flex-wrap:wrap;gap:10px 22px;justify-content:center;max-width:720px;border-top:1px solid #d8b46a33;padding-top:16px}
+.rcp{display:flex;align-items:center;gap:4px;color:var(--parch);font-family:var(--display);font-size:14px}
+.rcp .ic{width:28px;height:28px}
+.rcp.unk{opacity:.3}
 @media (prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition-duration:.01ms!important}}
 @media (max-width:700px){#hints{display:none}#bars{width:170px}#contracts{top:70px;right:12px}}
 </style>
@@ -249,6 +269,7 @@ button.cell:hover,button.cell:focus-visible{background:#d8b46a1c;outline:1px sol
   </div>
   <svg id="stam" viewBox="0 0 46 46"><circle cx="23" cy="23" r="19" fill="none" stroke="#0008" stroke-width="5"/><circle id="stamArc" cx="23" cy="23" r="19" fill="none" stroke="#f6dfa4" stroke-width="4" stroke-linecap="round" transform="rotate(-90 23 23)" stroke-dasharray="119.4" stroke-dashoffset="0"/></svg>
   <div id="contracts"></div>
+  <div id="buffs"></div>
   <div id="hotbar"></div>
   <div id="prompt"><div class="key"><span>E</span></div><div class="act" id="promptIc"></div></div>
   <div id="region"><h2 id="regionName"></h2><div class="orn" id="regionOrn"></div></div>
@@ -263,6 +284,7 @@ button.cell:hover,button.cell:focus-visible{background:#d8b46a1c;outline:1px sol
     <div class="row"><kbd>E</kbd></div><div class="g" data-i="hand"></div>
     <div class="row"><kbd>M</kbd></div><div class="g" data-i="map"></div>
     <div class="row"><kbd>I</kbd></div><div class="g" data-i="bag"></div>
+    <div class="row"><kbd>R</kbd></div><div class="g" data-i="merge"></div>
     <div class="row"><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd></div><div class="g" data-i="stag"></div>
     <div class="row"><kbd>H</kbd></div><div class="g" data-i="eye"></div>
   </div>
@@ -300,6 +322,12 @@ button.cell:hover,button.cell:focus-visible{background:#d8b46a1c;outline:1px sol
   <button class="close" type="button" data-close="shop"><span>✕</span></button>
   <div class="mhead"><div class="emb" id="shopEmb"></div></div>
   <div id="shopBody"></div>
+</div></div>
+
+<div id="craft" class="modal"><div class="frame">
+  <button class="close" type="button" data-close="craft"><span>✕</span></button>
+  <div class="mhead"><div class="emb" id="craftEmb"></div></div>
+  <div id="craftBody"></div>
 </div></div>
 
 <div id="pause" class="modal"><div class="frame">

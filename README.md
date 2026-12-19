@@ -46,6 +46,11 @@ Nothing is downloaded or installed. Every model, texture, shader, sound and note
 - **Combat:** a three-hit staff combo, homing aether bolts, and a dodge roll. Dodge at the last moment for a *perfect dodge*, which slows time and refills your magic. There are four Hollow enemy types, including a crystal golem elite.
 - **Characters:** anime-style townsfolk and three other races (the antlered Cervari, the stone Mossborn and the Tidefolk), all drawn with toon shading, ink outlines and painted faces.
 - **Inventory and economy:** eight gatherable materials, healing draughts, a merchant who buys and sells, and a forge with four upgrade paths.
+- **The Blissless:** a second dimension reached through **the Portal of Despair**, a ring of black stone in the far southwest where the grass has already turned white. Over there everything is dead and the grass is white. Wake the 12 Dormant Hearts (hold E) and colour spreads back across the land. Wake them all and the Withered Heart blossoms. You also get:
+  - Pastel hares, two-tailed foxes and puffback sheep to pet. Feed one a treat and it follows you for good. Foxes dig up ghost-lilies, hares jump when you jump, and puffs heal you.
+  - Wisps to catch, the Ribs of the Old Whale to run along, bone-mushrooms to bounce on, ash updrafts, moths, jellies and a pale sky-whale.
+- **Herbs and herbalists:** eight herbs grow across the biomes; the ghost-lily grows only in the Blissless. Hold E to harvest them. Two herbalists post harvest and merge contracts on their own boards: Wren at her cart in Hearthmere, and the Hermit camped by the portal.
+- **Merging (R):** put any two goods together and see what happens. There are twelve recipes to discover, and each new one is kept in the codex. Results include a stamina tonic, an emberbrew that adds damage, aether dust, an animal treat, a wind charm for long glides, a prism that reveals the hidden Hearts and wisps, and a hero's elixir that gives every effect at once. Use merged goods from the inventory.
 - **Look:** a full day and night cycle with aurora, height fog, bloom, light rays, a water surface with waves, reflections and caustics, lava, and wind across the grass.
 - **Sound:** a generative soundtrack and foley built with WebAudio.
 
@@ -62,7 +67,8 @@ Nothing is downloaded or installed. Every model, texture, shader, sound and note
 | **E** | Interact, tame a mount, get off a mount. Hold E to awaken a waystone. |
 | **1 / 2 / 3** | Call your stag, sky-ray or sea-wyrm |
 | **Q** | Drink a healing draught |
-| **I / Tab** | Inventory |
+| **I / Tab** | Inventory (click a merged good to use it) |
+| **R** | Merge pouch (crafting) |
 | **M** | Map. At an awakened waystone the map is also fast travel. |
 | **H** | Show or hide the control hints |
 | **C** | Dive (sky-ray) |
@@ -102,6 +108,8 @@ src/              source, concatenated in order by build.sh
   05_actors.js    anime characters, mounts, creatures, the Hollow
   06_gameplay.js  player, riding, combat, contracts, inventory, saving
   07_ui.js        pictogram UI, map, shop, and the generative audio
+  07b_bliss.js    the Blissless dimension and the Portal of Despair
+  07c_craft.js    herbs, herbalists, merging, item effects
   08_main.js      boot, input, main loop
   09_trailer.js   trailer recorder (dev tool, only active with ?trailer)
 tools/capture_server.py   local server that receives trailer frames
