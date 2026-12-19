@@ -33,6 +33,18 @@ Nothing is downloaded or installed. Every model, texture, shader, sound and note
 | ![Riding the Lumehorn stag](docs/screenshots/stag.jpg) | ![Flying a sky-ray past floating isles](docs/screenshots/skyray.jpg) |
 | ![Riding a sea-wyrm](docs/screenshots/seawyrm.jpg) | ![Fighting the Hollow](docs/screenshots/combat.jpg) |
 | ![Cinderreach volcano](docs/screenshots/cinderreach.jpg) | ![Night in Gloamfen](docs/screenshots/night.jpg) |
+| ![The Portal of Despair at dusk](docs/screenshots/portal.jpg) | ![The Blissless, where the grass is white](docs/screenshots/bliss.jpg) |
+| ![The Dimensional Limbo under its eclipse](docs/screenshots/limbo.jpg) | ![The Limbo tornado](docs/screenshots/tornado.jpg) |
+
+<details>
+<summary><b>Spoilers: the First Makers' secret</b></summary>
+
+| | |
+|---|---|
+| ![A hall of pillars and a turning orrery](docs/screenshots/vault.jpg) | ![The Keeper and its glyph plates](docs/screenshots/keeper.jpg) |
+| ![The Makers' first portal, awake](docs/screenshots/gate.jpg) | ![The Blissless look, earned in the Limbo](docs/screenshots/skin.jpg) |
+
+</details>
 
 ## Features
 
