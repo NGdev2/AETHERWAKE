@@ -85,7 +85,7 @@ function setupGuide() {
 }
 function talkGuide() {
   const G = GUIDE, f = G.f;
-  AUDIO.greet('human');
+  AUDIO.greet('human'); if (f.R.face) f.R.face.talk = 1.8;
   if (G.state === 'home') {
     const exit = BLISS.overExit || PORTAL_POS;
     // walk the open country, then come straight in along the portal's front, between the stones
