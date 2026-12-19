@@ -591,6 +591,8 @@ const AUDIO = (() => {
     riser(d = 2) { if (!started) return; const t = now(); noise(t, d, 200, 7000, 0.07, 'bandpass', 3, 0.5); const o = tone(220, 'sawtooth', t, d * 0.9, 0.025, 0.3, sfx, 0.6); o.frequency.exponentialRampToValueAtTime(880, t + d); },
     ui() { if (!started) return; noise(now(), 0.08, 2000, 1200, 0.04, 'bandpass'); },
     setMood(m) { mood = m; chordT = 0; },
+    glyph(i) { if (!started) return; const t = now(); const m = [60, 62, 64, 67, 69, 72][i] || 64; tone(mtof(m), 'triangle', t, 0.005, 0.07, 0.7, sfx, 0.8); tone(mtof(m + 12), 'sine', t, 0.005, 0.03, 0.9, sfx, 0.6); },
+    zap() { if (!started) return; const t = now(); noise(t, 0.35, 4000, 600, 0.16, 'bandpass', 2, 0.05); tone(110, 'sawtooth', t, 0.005, 0.05, 0.3, sfx, 0.4); },
     gust(v) { if (!started || v <= 0) return; noise(now(), 0.7, 300 + v * 500, 120, 0.12 * v, 'lowpass', 1, 0.3); },
     tornadoHorn() { if (!started) return; const t = now(); [36, 37, 43].forEach((m, i) => { const o = tone(mtof(m), 'sawtooth', t + i * 0.15, 1.2, 0.09, 4, sfx, 0.7); o.frequency.exponentialRampToValueAtTime(mtof(m - 5), t + 4); }); noise(t, 4, 400, 100, 0.2, 'lowpass', 1, 1.5); },
     grind() { if (!started) return; const t = now(); noise(t, 0.45, 180, 900, 0.12, 'bandpass', 3, 0.2); tone(55, 'square', t, 0.02, 0.03, 0.4, sfx, 0.2); },
